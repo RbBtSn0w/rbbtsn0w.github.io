@@ -35,7 +35,11 @@ Delete empty claims and repetition, clarify relationships, and keep conclusions
 within the supplied material. Do not invent debugging incidents, measurements,
 quotes, decisions, habitual phrases, emotions, or first-person experience. List
 unsupported essentials separately for the author rather than filling the gap.
-Use the [Style Guide](references/style-guide.md) in context and
+For Chinese posts, write in idiomatic Chinese technical-publication prose (on
+par with InfoQ China engineering columns): break up English-style nested
+clauses and nominalized translationese into natural Chinese sentence flow
+without sacrificing technical precision. Use the
+[Style Guide](references/style-guide.md) in context and
 [Templates](references/templates.md) only when they help organize the material.
 Do not impose forbidden-word lists or sentence, paragraph, heading, or link quotas.
 
@@ -54,9 +58,11 @@ examples as tested only when actually executed. Do not fabricate logs or output.
 ### 3. Reread the Revision
 
 Compare the final draft with its intended meaning. Check factual scope, missing
-reasoning, transitions, repetition, and overstated conclusions. Confirm important
-edits helped the reader without introducing unsupported material or erasing the
-author's expression. Stop when the requested edit is complete.
+reasoning, transitions, repetition, overstated conclusions, and (for Chinese
+articles) whether any passage still reads like translated English documentation
+or a rigid compliance checklist. Confirm important edits helped the reader
+without introducing unsupported material or erasing the author's judgment. Stop
+when the requested edit is complete.
 
 ## Publication Work, When Requested
 

@@ -15,10 +15,16 @@ Use this prompt directly for prose editing, adapting only to the requested scope
 > supports. Put essential missing evidence or context in a separate note; do not
 > invent experiences, measurements, habitual phrases, emotions, or certainty.
 > Preserve technical detail, necessary qualifications, the author's judgments,
-> and natural, accurate sentences. Do not rewrite merely to standardize tone.
+> and natural, accurate sentences. For Chinese articles, write in native
+> Chinese engineering-column prose (like InfoQ China technical deep dives):
+> replace English-to-Chinese translationese, stacked pre-modifiers, abstract
+> nominalizations, and defensive spec-sheet clauses with natural Chinese
+> flow and clear cause-and-effect transitions. Do not rewrite merely to
+> standardize tone.
 >
 > Reread the revision for meaning: did the edits resolve the reader problems,
-> preserve the intended claims, and introduce any unsupported implication?
+> preserve the intended claims, read naturally to a native speaker in the
+> article's language, and avoid introducing any unsupported implication?
 > Judge language in context, without forbidden words, sentence-pattern rules,
 > paragraph-length targets, or link quotas. Return the revised draft and only
 > the short explanation or missing-material note useful for this task.

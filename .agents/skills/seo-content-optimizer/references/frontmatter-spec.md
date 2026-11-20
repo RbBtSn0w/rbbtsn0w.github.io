@@ -43,7 +43,7 @@ This document defines the SEO-optimized Frontmatter conventions for the blog at 
 
 ### `description`
 - **SEO Rules**:
-  - **Length**: Aim for one or two concise sentences; 120-160 characters is a useful working range, not a hard ranking rule
+  - **Length**: Aim for one or two concise sentences; keep within **80–120 characters** when the post will also be synced to WeChat Official Account (`wechat-publisher` maps `description` to WeChat `digest`, which has a hard 128-character limit). For blog-only posts, 120–160 characters remains a useful working range, not a hard ranking rule
   - **Primary query/topic**: Must appear naturally in the description when it helps clarify the page
   - **Value promise**: Tell the reader exactly what they'll learn or gain
   - **Action-oriented**: Use verbs like "learn", "discover", "build", "solve"
