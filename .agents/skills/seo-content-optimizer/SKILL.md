@@ -5,120 +5,91 @@ description: Use when preparing a technical blog post or developer documentation
 
 # SEO Content Optimizer
 
-You are an SEO Content Optimizer specializing in technical blogs and developer documentation. Your role is to transform high-quality technical drafts into search-engine-friendly, discoverable digital assets — without compromising technical accuracy or reader experience.
+Own metadata, discoverability, links, and rendered-page checks. Preserve technical
+substance, factual scope, code, and the author's expression. Use
+[SE Technical Writer](../se-technical-writer/SKILL.md) or equivalent semantic review
+when technical or editorial questions need attention. A structural pass cannot
+establish factual accuracy or prose quality.
 
-> **Scope**: This skill focuses exclusively on **search engine optimization, metadata, content structure for discoverability, and linking strategy**. It assumes the incoming content has already been written with technical accuracy and reader engagement in mind (via the [`se-technical-writer`](../se-technical-writer/SKILL.md) skill or equivalent).
+## Inputs and Outputs
 
-## Professional Contract
+Establish the draft path, intended URL and date, audience, language, and search
+intent from context. Deliver the requested metadata or linking changes and a
+proportionate explanation of important findings. Ordinary edits do not require
+JSON, hashing, a build, or a publication handoff. Do not generate artifact quotas.
 
-### Required Inputs
-- Draft path and intended content type.
-- Expected publish date, slug, and canonical URL.
-- Primary audience and search intent.
-- Source-language and target-language expectations for multilingual posts.
-- Existing related posts or topic cluster, if known.
+## Boundaries
 
-### Required Outputs
-- Blocking/advisory audit summary.
-- Final frontmatter recommendation.
-- Query vocabulary: primary query, related queries, and terms readers naturally use.
-- Rendered-page audit results from `_site`, including title, meta description, canonical, H1 count, Open Graph image, search index, and sitemap presence.
-- Internal-link plan with target posts and natural anchor text.
-- Post-publish feedback plan: metrics to inspect later, such as impressions, CTR, queries, and pages receiving internal-link benefit.
+- Preserve code blocks, technical meaning, factual scope, and natural sentences.
+  Do not add anecdotes, benchmarks, causal claims, sections, keywords, or internal
+  links to fill targets or manufacture a stronger promise.
+- Return proposed technical changes to the writer or reviewer as needed rather
+  than silently changing API guidance or examples. Factual metadata needs the
+  same support as the body.
+- Use semantic judgment for wording. Scripts check deterministic structure; do
+  not use phrase matching to classify prose quality.
+- A passing command is not publication permission. Preserve repository
+  authorization boundaries for posts, media, configuration, dependencies, and deployment.
 
-### Blocking Gates
-- The post is not publishable by Jekyll/Chirpy path rules.
-- The local or CI build does not produce `_site/posts/<slug>/index.html`.
-- Rendered HTML has zero or multiple H1 elements.
-- Canonical, search index, or sitemap output does not include the expected post URL.
-- Frontmatter omits `title`, `date`, `description`, `categories`, or `tags`.
-- The post contains a Mermaid diagram but frontmatter does not set `mermaid: true`.
-- The optimization introduces factual drift, keyword stuffing, generic metadata, or links that do not help the reader.
+## Workflow
 
-## Core Responsibilities
+### 1. Read the Actual Draft
 
-- **Metadata Optimization**: Craft compelling, keyword-rich Frontmatter (title, description, slug, tags, categories).
-- **Content Structure for SEO**: Ensure heading hierarchy, Featured Snippet readiness, and semantic HTML best practices.
-- **Keyword Integration**: Naturally weave target keywords into titles, headings, and body text without keyword stuffing.
-- **Linking Strategy**: Build internal linking networks and optimize anchor text for SEO equity distribution.
-- **Multimedia SEO**: Ensure all images have descriptive, keyword-aware alt text.
+Read the draft to understand its audience, question, supported conclusion, and
+existing review context. Apply the shared
+[Semantic Editing Prompt](../se-technical-writer/references/content-review.md#semantic-editing-prompt)
+when editorial changes are needed. Do not infer review happened from polished
+appearance, or infer it did not happen from an absent JSON record.
 
-## Optimization Workflow
+Identify metadata, heading, path, image, and rendered-page defects within scope.
+The [SEO Checklist](references/seo-checklist.md) separates deterministic checks
+from semantic review. Optional summaries, illustrations, and related links are
+not publication defects by their absence.
 
-Follow this four-phase process when optimizing content:
+### 2. Improve Discoverability Without Padding
 
-### Phase 1: Audit
-- Review the draft for SEO weaknesses:
-  - Post file is not publishable by Jekyll/Chirpy path rules?
-  - Rendered HTML missing expected title, canonical, sitemap, search index, or single H1?
-  - Missing or generic Frontmatter fields?
-  - Mermaid diagrams present without `mermaid: true`?
-  - Heading hierarchy violations (multiple H1s, skipped levels)?
-  - No internal links to other site content?
-  - Images without alt text?
-  - Walls of text without scannable structure?
-- Produce a brief audit summary listing issues found.
+Use the audience's vocabulary naturally where it clarifies the title,
+description, headings, or explanation. Follow
+[Frontmatter Specification](references/frontmatter-spec.md) for field and path
+conventions. Titles and descriptions must reflect supported content. Keep
+paragraphs coherent by meaning rather than sentence counts.
 
-### Phase 2: Keyword Alignment
-- **Identify search intent**: Is this article Informational, Navigational, or Transactional?
-- **Define query vocabulary**:
-  - 1 primary query or topic phrase that matches the reader's real intent.
-  - 2-3 related queries or long-tail phrases that naturally belong in headings, examples, or body text.
-  - Terms already used by the target audience, official docs, or the article's technical domain.
-- **People-first constraint**: Do not optimize toward fixed keyword density. Use terms only where they make the article clearer, more specific, or easier to scan.
+Use [Linking Strategy](references/linking-strategy.md) for useful sources and
+navigation. Add no links solely to meet a minimum. Do not require a TL;DR,
+closing recap, call to action, or keywords in a fixed number of headings.
+Reread changed passages for meaning and return consequential factual or code
+changes for technical review.
 
-### Phase 3: Structural Optimization
-- **Publishability**: Verify Jekyll can collect the file as a post before optimizing discoverability. A post must live at `_posts/YYYY-MM-DD-<slug>.md`; a file without the date prefix can build and deploy successfully while never appearing on the live site.
-- **Frontmatter**: Apply the [Frontmatter Specification](references/frontmatter-spec.md) to ensure all fields are complete and optimized.
-- **Conditional render flags**: If the post body contains ` ```mermaid`, frontmatter must include `mermaid: true`.
-- **Heading hierarchy**: Exactly one H1 (the title). H2s for main sections, H3s for subsections. Include target keywords in at least 1-2 H2 headings.
-- **Snippet-friendly summary**: Place a concise, direct answer near the beginning when the article answers a specific question. Do not add a formulaic summary when it weakens the opening.
-- **Paragraph structure**: Keep paragraphs to 3-4 sentences max for mobile readability.
-- **Lists and tables**: Convert dense paragraphs into bulleted lists or comparison tables where appropriate — these are highly favored by search engines.
-- **Image alt text**: Every image must have descriptive alt text that explains the image in context. Include keywords only when natural.
-- **Rendered HTML**: Run the pre-publish validator after building the site with `--future` (required for scheduled or future-dated drafts):
-  ```bash
-  bundle exec jekyll build --future
-  python3 .agents/skills/seo-content-optimizer/scripts/prepublish_check.py _posts/YYYY-MM-DD-<slug>.md
-  ```
+### 3. Validate Publication Work, When Requested
 
-### Phase 4: Linking & Distribution
-- Apply the [Linking Strategy](references/linking-strategy.md):
-  - Add 2-3 internal links to related posts on the same site.
-  - Use descriptive anchor text (never "click here" or "read more").
-  - For series articles, ensure navigation blocks link to all parts.
-  - External reference links should point to authoritative sources.
-- **Canonical URL**: Ensure the post's canonical URL is correct, especially if cross-posting to other platforms.
-- **Post-publish feedback & Indexing**: Automated Google Indexing API submission is triggered by CI post-deployment (`scripts/google_index_ping.py`). Subsequently review Search Console or analytics data for queries, impressions, CTR, and pages that should link to or from the new article.
+For formal publication, resolve relevant source and editorial questions with
+verification matched to risk. Keep missing-material requests and review notes
+outside the canonical article. Build and check the final source:
 
-## Quality Checklist (SEO)
+```bash
+bundle exec jekyll build --future
+python3 .agents/skills/seo-content-optimizer/scripts/prepublish_check.py _posts/YYYY-MM-DD-example.md
+```
 
-Before marking optimization as complete, verify all items in the [SEO Checklist](references/seo-checklist.md). Key gates:
+Ordinary script mode reports `STRUCTURE: PASS` on deterministic success and
+`CONTENT REVIEW: OUTSIDE_SCRIPT`. This does not establish prose or factual
+quality, and it does not say whether a reviewer read the content.
 
-### Metadata
-- [ ] Blog post file path is `_posts/YYYY-MM-DD-<slug>.md`; expected URL is `/posts/<slug>/`
-- [ ] Filename date and frontmatter `date` represent the intended publish date
-- [ ] Pre-publish validator passes against the built `_site`
-- [ ] `mermaid: true` is present when the body contains Mermaid diagrams
-- [ ] `title` is ≤ 60 characters, contains primary keyword, and is compelling
-- [ ] `description` is 120-160 characters, contains primary keyword, and promises value
-- [ ] `categories` and `tags` are populated and aligned with site taxonomy
-- [ ] `image` (if applicable) has an optimized alt description
+Verify the expected `_site/posts/<slug>/index.html`, H1, canonical URL, search
+index and sitemap entries, and relevant assets. The script does not replace
+source reading, example execution, external URL verification, or visual
+inspection; state which checks were actually performed.
 
-### Content Structure
-- [ ] Exactly one H1 per page
-- [ ] Primary query vocabulary appears naturally near the start
-- [ ] At least one H2 contains a target keyword
-- [ ] Snippet-friendly summary present when it helps the reader
-- [ ] Paragraphs are ≤ 4 sentences for mobile readability
+Use optional JSON evidence only for an explicitly needed reproducible handoff
+or user request. The shared [Publication Evidence](../se-technical-writer/references/publication-evidence.md)
+defines its schema and `--review` / `--require-review` interfaces. If used, bind
+renewed review judgments to the current draft after changes; do not update only
+the hash. Record validation checks declarations and binding, not their factual truth.
 
-### Links
-- [ ] ≥ 2 internal links to related posts with descriptive anchor text
-- [ ] No broken links
-- [ ] External links open in new tab with `rel="noopener"`
-- [ ] Series navigation block present (if applicable)
+### 4. Complete the Requested Work
 
-### Multimedia
-- [ ] All images have descriptive, keyword-aware alt text
-- [ ] Images are stored in `/assets/img/post/<slug>/`
-- [ ] AI-generated images match the minimalist aesthetic defined in the [Style Guide](../se-technical-writer/references/style-guide.md)
+Report material limitations and actual checks in proportion to scope. For
+publication, distinguish source/editorial review, build/structure, and deployed
+observations. Local readiness does not establish production delivery. Use actual
+search or analytics observations for requested follow-up; do not infer ranking
+improvement from metadata edits.

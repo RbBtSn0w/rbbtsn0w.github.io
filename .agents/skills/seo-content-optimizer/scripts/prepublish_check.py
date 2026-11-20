@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Validate a Jekyll/Chirpy post before publication."""
+"""Validate deterministic post structure and optional release-review records."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import re
 import sys
 from html.parser import HTMLParser
@@ -42,9 +44,11 @@ class RenderedPageParser(HTMLParser):
         elif tag.lower() == "h1":
             self.h1_count += 1
         elif tag.lower() == "meta":
-            key = attr.get("name") or attr.get("property")
-            if key:
-                self.meta[key.lower()] = attr.get("content", "")
+            # A shared tag can declare both Twitter and Open Graph metadata.
+            for attribute in ("name", "property"):
+                key = attr.get(attribute)
+                if key:
+                    self.meta[key.lower()] = attr.get("content", "")
         elif tag.lower() == "link":
             rel = attr.get("rel", "")
             if rel:
@@ -237,7 +241,97 @@ def _body_has_draft_markers(body: str) -> bool:
     return any(DRAFT_MARKER_RE.search(line) for line in _iter_prose_lines(body))
 
 
-def validate(post_arg: str) -> int:
+def validate_review_record(
+    post_path: Path, review_path: Path | None, required: bool
+) -> tuple[str, str, list[str]]:
+    """Validate a review's binding and declared verdicts, not its factual truth."""
+    if review_path is None:
+        errors = ["A current material/editorial review record is required (--review)."] if required else []
+        return "NOT_RECORDED", "NOT_RECORDED", errors
+
+    try:
+        record = json.loads(review_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
+        return "INVALID", "INVALID", [f"Cannot read review record: {exc}"]
+    if not isinstance(record, dict):
+        return "INVALID", "INVALID", ["The review record must be a JSON object."]
+    if type(record.get("schema_version")) is not int or record["schema_version"] != 1:
+        return "INVALID", "INVALID", ["The review record must use schema_version 1."]
+    digest = record.get("post_sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return "INVALID", "INVALID", ["The review record needs a lowercase SHA-256 post_sha256."]
+    if digest != hashlib.sha256(post_path.read_bytes()).hexdigest():
+        return "STALE", "STALE", ["The review record does not match the current post; review the final version again."]
+
+    errors: list[str] = []
+    statuses: list[str] = []
+    post_text = post_path.read_text(encoding="utf-8")
+
+    def require_text(value: object, field: str) -> bool:
+        if not isinstance(value, str) or not value.strip():
+            errors.append(f"review {field} must be a non-empty string.")
+            return False
+        return True
+
+    for name in ("material_review", "editorial_review"):
+        section = record.get(name)
+        if not isinstance(section, dict):
+            errors.append(f"review {name} must be an object.")
+            statuses.append("INVALID")
+            continue
+        start_errors = len(errors)
+        status = section.get("status")
+        if status not in ("pass", "blocked", "not_reviewed"):
+            errors.append(f"review {name}.status must be pass, blocked, or not_reviewed.")
+        elif status != "pass":
+            errors.append(f"review {name} is {status}; local pre-publish checks cannot pass.")
+        require_text(section.get("summary"), f"{name}.summary")
+
+        list_key = "claims" if name == "material_review" else "findings"
+        entries = section.get(list_key)
+        if not isinstance(entries, list):
+            errors.append(f"review {name}.{list_key} must be an array.")
+        else:
+            for index, entry in enumerate(entries):
+                prefix = f"{name}.{list_key}[{index}]"
+                if not isinstance(entry, dict):
+                    errors.append(f"review {prefix} must be an object.")
+                    continue
+                fields = ("quote", "evidence", "scope") if list_key == "claims" else (
+                    "original", "problem", "resolution"
+                )
+                for field in fields:
+                    require_text(entry.get(field), f"{prefix}.{field}")
+                if list_key == "claims":
+                    if entry.get("basis") not in ("documented", "observed", "inferred", "illustrative"):
+                        errors.append(f"review {prefix}.basis is not a supported evidence category.")
+                    quote = entry.get("quote")
+                    if isinstance(quote, str) and quote.strip() and quote not in post_text:
+                        errors.append(f"review {prefix}.quote is not present in the current post.")
+
+        if name == "material_review":
+            unresolved = section.get("unresolved")
+            if not isinstance(unresolved, list):
+                errors.append("review material_review.unresolved must be an array.")
+            else:
+                for index, item in enumerate(unresolved):
+                    require_text(item, f"material_review.unresolved[{index}]")
+                if unresolved:
+                    errors.append("review material_review has unresolved claims; remove, narrow, or substantiate them before acceptance.")
+
+        if len(errors) == start_errors:
+            statuses.append("PASS")
+        elif status in ("blocked", "not_reviewed"):
+            statuses.append(status.upper())
+        else:
+            statuses.append("INVALID")
+
+    return statuses[0], statuses[1], errors
+
+
+def validate(
+    post_arg: str, review_path: Path | None = None, require_review: bool = False
+) -> int:
     repo_root = find_repo_root(Path.cwd().resolve())
     post_path = Path(post_arg).expanduser()
     if not post_path.is_absolute():
@@ -325,11 +419,8 @@ def validate(post_arg: str) -> int:
     else:
         warnings.append("No frontmatter image path found; social sharing may be weaker.")
 
-    internal_post_links = 0
     for link in extract_markdown_links(body):
         if link.startswith("/posts/"):
-            if expected_url and link.split("#", 1)[0].split("?", 1)[0] != expected_url:
-                internal_post_links += 1
             target_path = site_path_for_url(repo_root, link)
             if not target_path.exists():
                 errors.append(f"Internal post link is not present in _site: {link}")
@@ -337,8 +428,6 @@ def validate(post_arg: str) -> int:
             target_path = site_path_for_url(repo_root, link)
             if not target_path.exists():
                 errors.append(f"Internal site link is not present in _site: {link}")
-    if internal_post_links < 2:
-        warnings.append("Fewer than 2 internal links to related posts were found.")
 
     if expected_url:
         rendered_path = site_path_for_url(repo_root, expected_url)
@@ -381,6 +470,15 @@ def validate(post_arg: str) -> int:
         else:
             warnings.append("_site/sitemap.xml is missing; build output may be incomplete.")
 
+    structure_failed = bool(errors)
+    review_requested = review_path is not None or require_review
+    material_status = editorial_status = "NOT_RECORDED"
+    if review_requested:
+        material_status, editorial_status, review_errors = validate_review_record(
+            post_path, review_path, require_review
+        )
+        errors.extend(review_errors)
+
     print(f"Pre-publish check: {relative_post}")
     if expected_url:
         print(f"Expected URL: {expected_url}")
@@ -394,20 +492,30 @@ def validate(post_arg: str) -> int:
         for warning in warnings:
             print(f"- {warning}")
 
-    if errors:
-        print("\nFAIL")
-        return 1
-    print("\nPASS")
-    return 0
+    print(f"\nSTRUCTURE: {'FAIL' if structure_failed else 'PASS'}")
+    if review_requested:
+        print(f"MATERIAL REVIEW: {material_status}")
+        print(f"EDITORIAL REVIEW: {editorial_status}")
+        if review_path is not None:
+            print("Review records report the reviewer's judgments; this script does not independently verify sources or prose quality.")
+        if errors:
+            print("LOCAL PRE-PUBLISH: FAIL")
+        else:
+            print("LOCAL PRE-PUBLISH: PASS (structure and current recorded reviews; publication is a separate decision)")
+    else:
+        print("CONTENT REVIEW: OUTSIDE_SCRIPT (semantic review is handled by the editor, not inferred from a record)")
+    return 1 if errors else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("post", help="Path to a Jekyll post under _posts/")
+    parser.add_argument("--review", type=Path, help="Optional release-review record bound to the final post SHA-256")
+    parser.add_argument("--require-review", action="store_true", help="For an explicit release-record check, fail unless current reviews are recorded as accepted")
     args = parser.parse_args()
     try:
-        return validate(args.post)
-    except RepoRootNotFoundError as exc:
+        return validate(args.post, args.review, args.require_review)
+    except (RepoRootNotFoundError, OSError, UnicodeError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 

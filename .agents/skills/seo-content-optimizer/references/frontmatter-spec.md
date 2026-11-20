@@ -14,7 +14,7 @@ This document defines the SEO-optimized Frontmatter conventions for the blog at 
 - **SEO Rules**:
   - **Length**: Aim for concise titles that remain useful when truncated in search results
   - **Primary query/topic**: Should appear in the title when natural, ideally near the beginning
-  - **Compelling**: Use power words or value promises to increase CTR
+  - **Compelling**: Describe the supported result or question clearly; avoid exaggerated promises
   - **Accuracy**: Must describe the actual page content without overpromising
 - **Examples**:
   - ✅ `"MCP Apps 实战：三步为工具添加交互式 UI"` (keyword upfront, value promise)
@@ -26,7 +26,7 @@ This document defines the SEO-optimized Frontmatter conventions for the blog at 
 
 ### `categories`
 - **Rules**:
-  - Use 1-2 categories per post
+  - Choose only categories that meaningfully organize the post
   - Choose from the established site taxonomy to maintain consistency
   - Categories are used in URL generation (`/categories/:name/`)
 - **Current site categories** (maintain this list):
@@ -35,8 +35,8 @@ This document defines the SEO-optimized Frontmatter conventions for the blog at 
 
 ### `tags`
 - **Rules**:
-  - Use 3-6 tags per post
-  - Include the primary keyword and 1-2 secondary keywords as tags
+  - Use relevant tags without filling a numeric quota
+  - Include topic terms that readers actually use when they identify the content
   - Use lowercase, hyphenated format for multi-word tags
   - Tags are used in archive pages (`/tags/:name/`)
 - **Example**: `[mcp, mcp-apps, agentic-ui, javascript]`
@@ -63,7 +63,7 @@ This document defines the SEO-optimized Frontmatter conventions for the blog at 
     path: /assets/img/post/<slug>/cover.png
     alt: "Descriptive text including relevant keyword"
   ```
-- **Note**: Even if not set, `jekyll-seo-tag` will fallback to site defaults. Setting it improves social sharing CTR.
+- **Note**: Even if not set, `jekyll-seo-tag` will fallback to site defaults. Set it when an appropriate image improves the sharing presentation; do not infer a CTR change without measurements.
 
 ### `pin`
 - **Value**: `true` to pin the post to the home page
@@ -124,10 +124,19 @@ image:
 
 | Problem | Why it hurts SEO | Fix |
 |---------|-----------------|-----|
-| Title > 60 chars | Gets truncated in search results, lower CTR | Shorten and front-load keyword |
+| Title obscures the topic | Readers cannot identify the page's relevance | Make the supported subject and result clear; length is advisory |
 | No `description` | Google auto-generates one (often poorly) | Always write a manual description |
-| Body starts with `# Title` | Can create duplicate H1 on rendered Jekyll posts | Put the title in frontmatter and start body with TL;DR or H2 |
+| Body starts with `# Title` | Can create duplicate H1 on rendered Jekyll posts | Put the title in frontmatter; open with useful prose or an appropriate H2 |
 | Mermaid diagram without `mermaid: true` | Diagram source may render as raw code instead of an interactive diagram | Add `mermaid: true` to frontmatter when using ` ```mermaid` |
 | Generic tags like `tech`, `blog` | Too broad, no search value | Use specific, searchable terms |
 | Same categories on every post | Dilutes category archive value | Use categories that genuinely group content |
-| No `image` | Poor social sharing appearance | Add cover image for public posts |
+| Missing or unsuitable sharing image | Sharing presentation may lack useful context | Use an appropriate image when it helps; avoid decorative filler |
+
+## Review Boundary
+
+Field validity and rendered metadata do not verify technical claims or editorial
+quality. Reread metadata changes for meaning; do not add unsupported version
+claims or promises. Ordinary metadata edits need no JSON or hashing. If optional
+recorded evidence is used, edits require reassessment and a renewed current-draft
+binding under [Publication Evidence](../../se-technical-writer/references/publication-evidence.md).
+Updating only the hash does not renew a review.
