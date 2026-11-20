@@ -1,118 +1,65 @@
 ---
 layout: post
-title: "AI 编码进化论：从 Copilot 的静态注入到 Antigravity 的动态自治"
+title: "Copilot 与 Antigravity 配置对照：如何拆分规则、能力与流程"
 date: 2026-01-21
 categories: [AI, Engineering, Architecture]
 tags: [copilot, antigravity, agent, design-pattern, future-tech]
-description: "深度解析 AI 辅助编程的两种设计哲学：Github Copilot 的 Instruction 模式与 Antigravity Agent 的动态路由架构。探讨为何自治 Agent 是下一代软件工程的必然选择。"
+description: "对照 GitHub Copilot 与 Antigravity 的规则、能力与流程配置，拆解全局指令与按需加载的取舍、Markdown 流程与程序验证的分界，以及团队配置的拆分与排查方法。"
 image:
   path: /assets/img/post/2026-01/ai_coding_evolution_minimalist.png
-  alt: "极简矢量演进图，从静态齿轮演进到自主执行的智能机器人，暗喻 AI 代码助手从静态辅助向自治生命体攀升"
+  alt: "AI 编码助手的规则加载与任务流程配置示意"
 ---
 
-> **TL;DR**: 我们正站在 AI 辅助编程演进的路口。这篇文章深刻剖析了 GitHub Copilot Customization 基于 RAG 静态重注的前置规则模式，以及 Deepmind Antigravity 基于触发器/工作流的动态状态机架构底座。论证了未来的软件工程范式必将从简单的自然语言交互向定义智能体边界 (Agentic Architecture) 重构倾斜。
+团队把 AI 编码助手真正用进日常开发后，配置文件很快会冒出一个绕不开的工程问题：哪些规范每次改代码都必须带上，哪些只和某个目录或特定操作有关？
 
+全塞进一份全局指令当然最省事，打开仓库就能用；按目录和任务拆开则能甩掉大量无关正文，可随之多出来的，是触发规则的调试和维护成本。前两篇分别介绍过 [GitHub Copilot Customization](/posts/mastering-copilot-customization-cn/) 和 [Antigravity Agent 配置](/posts/mastering-antigravity-agents-cn/)，这一篇直接借两者的配置机制，聊清楚规则、能力与流程怎么分工更顺手。
 
-在 AI 辅助编程领域，我们正处于一个关键的转折点。从 [GitHub Copilot Customization (`.github`)](/posts/mastering-copilot-customization-cn/) 到 [Google Deepmind Antigravity Agent (`.agent`)](/posts/mastering-antigravity-agents-cn/)，文件配置的细微变化背后，实则是**设计哲学**的根本性跨越。
+## 一、全局指令与按需加载，各自解决什么问题
 
-本文将剥离表象，从系统架构、上下文经济学和工程自治性三个维度，深度对比这两种范式，并推演 AI 编码的未来形态。
+### 全局指令：守住每次任务都用得上的底线
 
----
+以 `.github/copilot-instructions.md` 为代表的单文件配置，最大的好处是心智模型极简单。规则不多、技术栈单一的仓库，所有约定躺在同一份 Markdown 里，谁来接手都能一眼看完、随时修改。
 
-## 1. 设计哲学：静态注入 vs 动态路由
+问题通常出在仓库长大以后：前端样式规范、数据库迁移禁忌、发版清单和 Git 提交格式全往这一份文件里堆。结果开发者只是想改一行 CSS，模型每次对话却要背着一整套数据库和发版说明。遇到这种情况，先别急着删规范，而是把每条规则的“适用范围”划出来。
 
-### Copilot: 上一代的 Prompt Engineering
-Github Copilot 的 Customization 本质上是 **RAG (检索增强生成)** 的一种静态变体。
+按照 [GitHub 自定义指令文档](https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions)，Copilot 本身也同时提供了仓库级指令和按路径生效的指令（不同客户端支持度略有差异）。集中写法和按路径拆分并不是非此即彼，按作用域搭配使用就行。
 
-*   **机制**: `System Prompt + Global Instructions + File Context`。
-*   **隐喻**: 它像是一个坐在副驾驶的**实习生**。上车前（会话开始），你必须塞给他一本厚厚的《员工手册》（Instructions）。无论车开到哪里，他脑子里始终背诵着这本手册，即使现在的路况根本用不上其中的绝大部分规则。
-*   **局限**:
-    *   **线性堆叠**: 所有的规则都是扁平的。
-    *   **Context 污染**: 全局注入导致无关信息挤占了宝贵的注意力窗口 (Attention Span)。
+### 条件规则：削减无关正文，但多了一层“有没有触发”
 
-### Antigravity: 下一代的 Agentic Architecture
-Antigravity 引入了 **Agent (智能体)** 的概念，其核心在于**动态路由 (Dynamic Routing)** 和 **状态机 (State Machine)**。
+在 [Antigravity Rules 文档](https://antigravity.google/docs/rules) 里，规则的加载被拆成了三种策略：
 
-*   **机制**: `Trigger (Trigger) -> Rule Activation -> Action Execution (Workflow/Skill)`。
-*   **隐喻**: 它像是一个**专家团队**。
-    *   写 CSS 时，"UI 设计师" 上场（加载 Style Rule）；
-    *   修 Bug 时，"侦探" 上场（加载 Debug Workflow），必要时启用 **`browser_subagent`** 潜入浏览器现场进行可视化取证；
-    *   平时，它们都在后台待命，不占用认知资源。
-*   **优势**:
-    *   **条件计算**: 只有在特定条件满足（如 `glob` 匹配或 `model_decision` 意图识别）时，才加载相关上下文。
-    *   **高信噪比**: 永远只提供当前任务最需要的“最小完备上下文”。
+- `always_on`：持续驻留上下文，放通用底线；
+- `glob`：按当前涉及的文件路径自动匹配挂载；
+- `model_decision`：先把规则简介放进上下文，由 Agent 根据任务意图决定要不要读全文。
 
----
+这样分工后，像编码语言约定、禁止改动无关代码这类全局底线留在常驻层，数据库迁移或发版规则只在碰到对应目录和任务时才载入。
 
-## 2. 上下文经济学 (The Economics of Context)
+不过有两点在实践里很容易被高估：第一，按需加载依然要在上下文里放规则索引和描述，并不是完全零开销；第二，上下文变短能减少噪音，但不自动保证模型输出更准，有没有漏掉关键约束，还得拿真实任务测。
 
-LLM 的核心瓶颈始终是 **Context Window (上下文窗口)**。谁能更高效地利用窗口，谁就更智能。
+更重要的是，条件加载引入了一种单文件配置里不存在的隐蔽故障——路径通配符写偏了，或者触发描述写得太含糊，规则就会静静躺在仓库里，但在关键任务里根本没被载入。排查 Agent “不听话”时，除了看规则写得清不清楚，还要先确认这次会话到底有没有把那份文件读进去。
 
-### Copilot 的 "All-in-One" 陷阱
-Copilot 倾向于使用一个巨大的 `.instructions.md`。
-*   **优点**: 简单，所见即所得。
-*   **缺点**: 随着项目复杂度增加，Instruction 文件会无限膨胀。当规则超过 2k token 时，模型的遵循能力呈指数级下降（"Lost in the Middle" 现象）。开发者被迫在“写得全”和“模型记得住”之间做痛苦的权衡。
+## 二、按职责理清规则、能力与流程
 
-### Antigravity 的 "Just-in-Time" 策略
-Antigravity 通过 `.agent` 目录结构实现了上下文的**分片**与**按需加载**。
-*   **Rules**: 只有当你打开 `.py` 文件时，Python 的编码规范才会被注入；当你请求“Debug”时，Debug 的 SOP (标准作业程序) 才会被激活。
-*   **Tools**: 它不再只是生成文本，而是通过 `Skills` 调用工具。这相当于把“记忆”外包给了“工具”，进一步释放了推理算力。
+当仓库配置从“几十行备忘”长成“团队协作规范”时，按职责划成三层会清晰得多：
 
----
+| 职责 | 适合放什么 | 最容易踩的坑 |
+| :--- | :--- | :--- |
+| 规则 | 编码约束、适用范围和例外条件 | 同一条规范在全局和子目录各写一遍，改漏了互相打架 |
+| 能力 | 某类任务的执行方法、参考文档和脚本 | 明明脚本能直接给出准确结果，却留给模型靠猜 |
+| 流程 | 步骤顺序、前置检查和完成标准 | 只写一句“做完验证”，没写清验什么、失败怎么处理 |
 
+用一句好记的话概括：**Rules 管约束，Skills 装任务方法，Workflow 排步骤顺序**。这三者不是硬性割裂的（比如一个 Skill 里同样可以带上多步操作），重点是在仓库里把边界约好，避免同一类说明到处重复。
 
-## 3. 架构辨析：为什么 3 < 4 ?
+落地流程配置时，还有一条关键分界不能混淆：**写在 Markdown 里的步骤只是提醒，不是真正的执行保证**。你在文档里写上“先收集信息 → 再定方案 → 修改代码 → 跑验证”，可以引导模型按顺序走，但它既不是状态机也不是强制门禁，模型在复杂上下文里照样可能跳步。凡是能由程序判定的条件——编译、单测、lint、格式校验——一律下沉给脚本和 CI；真正需要语义审读的环节，再写清完成标准并留好审读依据。
 
-许多开发者会疑惑：**Copilot 提供了 4 个模块（Instructions, Prompts, Agents, Skills），而 Antigravity 只有 3 个（Rules, Skills, Workflows），这是不是意味着功能缺失？**
+> 注（2026 年 11 月更新）：根据 [Antigravity Workflows 文档](https://antigravity.google/docs/ide/workflows)，官方已将旧版 IDE Workflows 标为废弃并给出了向 Skills 迁移的说明。上文按“约束 / 能力 / 流程”拆解职责的思路依然成立，新建配置时以当前客户端支持的目录形态为准即可。
 
-恰恰相反。Antigravity 的设计不仅没有缺失功能，反而是通过 **“正交化” (Orthogonality)** 和 **“升维”** 实现了更强的能力。
+## 三、什么时候才值得动手拆
 
-### 角色与记忆的重构 (Identity Consolidation)
-*   **Copilot**: 你需要同时维护 Instructions（全局规则）和 Agents（特定角色），两者经常发生优先级冲突。
-*   **Antigravity**: 统一归纳为 **Rules**。通过 Trigger 区分全局（`always_on`）和角色（`model_decision`），系统自动处理优先级，逻辑更加自洽。
+别为了“架构看起来高级”一上来就建一堆目录和触发规则。更稳妥的节奏，是先用一份克制的全局指令把团队最核心的底线写清楚，等到出现下面三种信号之一再拆：
 
-### 从“话术”到“流程”的升维 (Interaction vs Execution)
-这是最大的区别所在。
-*   **Copilot Prompts**: 它是**文本模板**。它只能帮你“省去打字时间”，但无法强制 AI 按步骤执行。AI 拿到 Prompt 后，仍然可能自由发挥。
-*   **Antigravity Workflows**: 它是**可执行程序**。它包含逻辑控制（Gather -> Plan -> Execute）。它**强行约束**了 AI 的思考路径。
+- 一大批规范只针对特定目录或子系统，其他日常任务反复带着无关说明跑；
+- 同一条约束散落在多处配置里，改一处总要担心另一处忘同步；
+- 某类高频任务已经跑出了固定套路，值得封成可复用脚本和明确检查步骤。
 
-**结论**：**Prompt 是“点菜菜单”，Workflow 是“后厨 SOP”**。Antigravity 去掉了冗余的分类，留下了三个**正交**（互不干扰）的核心概念：
-1.  **Rules**: 静态的约束 (State & Constraints)
-2.  **Skills**: 原子化的能力 (Atomic Capabilities)
-3.  **Workflows**: 动态的流程 (Dynamic Process)
-
-这是一种更高内聚、低耦合的高级架构设计。
-
----
-
-## 4. 从“生成”到“执行”：自治性的飞跃
-
-这是两者最本质的区别。
-
-*   **Copilot 是 "Stateless" (无状态的)**。它通过预测下一个 token 来回答问题。它不知道任务的进度，没有“完成”的概念，只有“输出结束”。
-*   **Antigravity 是 "Stateful" (有状态的)**。它通过 **Workflows** 定义了任务的生命周期：
-    1.  **Gather**: 收集信息
-    2.  **Plan**: 制定计划
-    3.  **Execute**: 执行变动
-    4.  **Verify**: 验证结果
-
-    这种 DAG (有向无环图) 的任务结构，使得 AI 能够执行长周期的复杂任务，而不是只能回答一个个孤立的问题。
-
----
-
-## 5. 未来展望：AI 原生工程 (AI-Native Engineering)
-
-Antigravity 的设计揭示了未来软件工程的趋势：
-
-1.  **代码即配置，配置即 Prompt**: 未来的项目结构中，`.agent` 目录的重要性将不亚于 `src` 目录。工程师不仅要写代码，更要编写“如何写代码的规则”。
-2.  **人类角色的转变**: 我们将从“驾驶员”变为“调度员”。我们的工作不再是手写每一个函数，而是定义 Trigger，优化 Workflow，像设计电路板一样设计 AI 的思考路径。
-3.  **双向奔赴**:
-    *   Copilot 正在变“重”：引入 Workspace Agent，试图增加对项目全局的理解。
-    *   Antigravity 正在变“轻”：通过更好的 UX 降低配置门槛。
-    *   最终，两者将在 **"Autonomous Agent"** 这一点上殊途同归。
-
-## 结语
-
-如果说 Copilot 是给旧时代的 IDE 装上了涡轮增压，那么 Antigravity 就是在设计新时代的自动驾驶底盘。
-
-对于开发者而言，现在开始习惯 **Agentic Workflow** 的思维方式——即**把任务拆解为 SOP，把经验固化为 Rule，把能力封装为 Skill**——是在 AI 时代保持竞争力的关键。
+拆完之后，拿真实开发任务盯住两件事：该命中的规则有没有真加载进来，要求执行的验证有没有留下实打实的输出。如果配置文件越拆越碎，团队自己都说不清改某个文件时到底生效了哪几条规则，那说明拆过头了——这时该做的是往回收拢边界，而不是继续细分。

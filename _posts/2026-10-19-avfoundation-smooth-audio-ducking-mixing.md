@@ -1,30 +1,27 @@
 ---
 layout: post
-title: "macOS/iOS 音频闪避（Audio Ducking）与平滑混音工程实践：AVFoundation 协同管线与并发陷阱"
+title: "AVFoundation 音频闪避：音量渐变、语音停顿与 Swift 并发边界"
 date: 2026-10-19 20:00:00 +0800
 categories: [Engineering, Apple]
 tags: [swift, avfoundation, audio, macos, ios, concurrency]
-description: "深入剖析 AVFoundation 多音轨混音下的音频闪避（Audio Ducking）工业级实现：针对瞬态爆音设计非对称音量渐变曲线，采用代数标记治理语音自然断句抖动，并打通 iOS/macOS 异构音频竞争监听与 Swift 6 严格并发数据隔离。"
+description: "梳理 AVAudioPlayer 实现背景音乐与语音旁白闪避的关键细节：用快降慢升和延迟窗口消除突兀起伏，借 generation 淘汰过期任务，并厘清 iOS 音频会话与 Swift 并发隔离边界。"
 image:
   path: /assets/img/post/avfoundation-smooth-audio-ducking-mixing/cover.png
-  alt: "AVFoundation 实时音频闪避与平滑混音架构示意图：语音波形与背景音乐衰减恢复曲线"
+  alt: "AVFoundation 音频闪避与平滑混音架构示意"
 cover: "/assets/img/post/avfoundation-smooth-audio-ducking-mixing/cover.png"
 article_type: news
 mermaid: true
 ---
 
-> **TL;DR**：在交互式客户端（儿童绘本、游戏或教育产品）中，同时播放背景音乐（BGM）与语音旁白是一项经典需求。若直接在语音播放时突变音量（如 `player.volume = 0.1`），会导致音频截断与爆音（Pops/Clicks）；而在自然停顿处频繁起伏则会造成严重的“抽吸效应（Pumping Effect）”。本文基于商业级产品 KeyTales 的重构实践，剖析如何通过非对称音量淡化曲线（Asymmetric Ramp）、基于代数标记的防抖监听器（`SpeechActivityMonitor`）以及适配 iOS/macOS 异构音频会话的 Swift 6 架构，打造平滑无瑕的多音轨混音管线。
+在有声读物、绘本或语音播报类应用里，背景音乐和人声旁白经常需要同时播放。为了不让配乐盖过人声，通常会在语音响起时压低背景音，播完后再抬回来——也就是工程里常说的音频闪避（Audio Ducking）。
 
----
+KeyTales 的音频改造采用的正是这套思路。表面上看，这只是在回调里改一下 `volume` 属性的小功能，但真正做到听感自然、跨端稳定，需要把音量过渡、分段语音停顿、系统音频会话和 Swift 并发隔离几件事分别理顺。
 
-## 一、 生产现场：看似简单的混音背后的三大工程陷阱
+## 一、直接改 `volume` 为什么听感很生硬
 
-在多媒体或内容消费类 App 中，背景音乐（Background Bed）能够建立沉浸感，但一旦需要呈现清晰语音（如朗读、提示音或旁白），音乐就必须给语音让出听觉频段——这就是经典的**音频闪避（Audio Ducking）**。
-
-很多开发者初次实现时，往往写出类似以下的代码：
+最直观的入门写法，是在播报开始和结束时直接赋值（示例省略播放器与语音合成器的初始化）：
 
 ```swift
-// ❌ 脆弱的原型实现：隐藏着严重声学瑕疵与状态竞争
 func playVoice() {
   bgmPlayer.volume = 0.1
   speechSynthesizer.speak(utterance)
@@ -35,73 +32,71 @@ func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: 
 }
 ```
 
-在严格的真机测试与声学监听下，这种直接赋值的模式暴露出三个系统性缺陷：
+这套写法把两个性质完全不同的问题搅在了一起：
 
-1. **瞬态爆音（Transient Clicks / Pops）**：数字音频波形在非零交叉点（Non-Zero Crossing）发生离散阶跃，DAC（数模转换器）会在扬声器端产生极其刺耳的物理噼啪声；
-2. **断句抽吸效应（Pumping Artifact）**：一段完整语句往往由多个短语组成，单词之间存在 100~300ms 的自然气口停顿。每当一个短语结束，委托立即触发恢复音量；下一短语开始又骤然下压，背景音乐像风箱一样剧烈反复起伏；
-3. **系统音频会话与并发隔离冲突**：iOS 与 macOS 的底层音频会话机制不同。iOS 需遵循 `AVAudioSession` 路由仲裁（如来电、外部音乐播放、静音开关），而委托回调往往落在后台音频线程，与 Swift 6 的 `@MainActor` UI 状态同步时极易引入死锁或数据竞争。
+- **瞬态切换突兀**：增益在单帧内陡降陡升，人耳很容易察觉断层；在某些配乐素材和播放链路上，甚至会带出刺耳的 click/pop 爆音。
+- **分段播报导致反复起伏**：长段旁白通常会拆成多条 `AVSpeechUtterance` 依次送进合成器。如果每播完一条就立刻把背景音乐拉回原音量，隔两三百毫秒下一条开始又瞬间压下去，配乐听起来就会忽大忽小、像在“拉风箱”。
 
----
+前者要靠音量渐变解决，后者要靠恢复延迟防抖解决。只处理其中一个，听感依然会发涩。
 
-## 二、 架构设计：非对称音量渐变与协同管线
+## 二、快降慢升，再给恢复留出缓冲窗
 
-要消除声学突兀感，音量衰减与恢复必须具备**非对称时序特征**：
+`AVAudioPlayer` 提供了 `setVolume(_:fadeDuration:)`，可以在指定时长内平滑过渡音量。实践里把下压和恢复设成不对称时长，效果通常比对称渐变自然得多。以一组常见参数为例：
 
-* **下潜速度要快（Attack Fast）**：在语音起始的数十毫秒内迅速衰减至目标底限（如 `12%`），保证读者听清单词的首辅音（First Consonant），通常衰减时长设为 `0.15s`；
-* **回弹速度要缓（Release Slow）**：在确认语音彻底停止后，以对数感官曲线缓慢爬升至基准音量（如 `45%`），通常耗时 `0.8s ~ 1.2s`，使听觉神经几乎察觉不到音量的恢复过程。
+- 语音开始时，在 `0.15s` 内将播放器音量参数压到 `0.12`，迅速给首字让出空间；
+- 一条语音结束后不急着回弹，先留出 `0.35s` 的观察窗口；
+- 窗口期内如果没有新语音进来，再用 `0.8s` 缓缓抬回 `0.45`。
+
+调参时有两个直觉上的坑值得留意。一是播放器里的 `0.12` 和 `0.45` 只是增益参数，人耳对响度的感知并不是线性的，把数值砍半并不等于听起来轻一半；二是缓冲窗口本身存在权衡——窗口拉长能包容更长的段间停顿，但整段话讲完后，背景音乐也会明显慢半拍才回来，最终取值需要结合文本分段方式、语速和配乐风格来定。
+
+另外，按 [AVAudioPlayer.setVolume(_:fadeDuration:) 文档](https://developer.apple.com/documentation/avfaudio/avaudioplayer/setvolume(_:fadeduration:))，这个接口只接收目标音量和过渡时长，并不支持自定义渐变曲线。如果产品对精细的对数曲线、多轨混音或实时音效链路有要求，再考虑换到 `AVAudioEngine`。
+
+把快降慢升和延迟防抖串起来，整条时序链路如下：
 
 ```mermaid
+%% caption: 语音播报与背景音乐快降慢升的防抖时序
 sequenceDiagram
     autonumber
     participant Voice as SpeechSynthesizer
     participant Monitor as SpeechActivityMonitor
-    participant Coordinator as BackgroundMusicPlayer
-    participant HW as CoreAudio Output
+    participant Player as BackgroundMusicPlayer
+    participant HW as CoreAudio
 
     Voice->>Monitor: didStart(utterance A)
-    Monitor->>Coordinator: setDucked(true)
-    Coordinator->>HW: setVolume(0.12, 150ms fade)
-    Note over Coordinator, HW: 150ms 迅速衰减至听觉底限
+    Monitor->>Player: setDucked(true)
+    Player->>HW: setVolume(0.12, fade: 0.15s)
     Voice->>Monitor: didFinish(utterance A)
-    Note over Monitor: 启动防抖静音窗口 (350ms quietDelay)
+    Note over Monitor: 等待 350ms 静音窗口
     Voice->>Monitor: didStart(utterance B)
-    Note over Monitor: 世代递增，取消前序恢复计划
+    Note over Monitor: generation 递增，前一次恢复失效
     Voice->>Monitor: didFinish(utterance B)
-    Note over Monitor: 350ms 内无新发音，确认整句结束
-    Monitor->>Coordinator: setDucked(false)
-    Coordinator->>HW: setVolume(0.45, 800ms fade)
-    Note over Coordinator, HW: 800ms 平滑舒缓回弹
+    Note over Monitor: 350ms 内无新语音
+    Monitor->>Player: setDucked(false)
+    Player->>HW: setVolume(0.45, fade: 0.8s)
 ```
 
----
+## 三、用递增 `generation` 淘汰过期恢复任务
 
-## 三、 治理断句抖动：基于代数标记的活动防抖
-
-针对 `AVSpeechSynthesizerDelegate` 或多音轨分段播放的断句问题，核心在于**引入时间窗口去抖与代数失效机制（Generation Token）**。
-
-以下是经过生产检验的 `SpeechActivityMonitor` 核心实现：
+为了把零散的 utterance 开始、结束和取消事件整理成单一的“是否在说话”状态，可以抽一个 `@MainActor` 监听组件 `SpeechActivityMonitor`，委托回调只负责把事件转投进来：
 
 ```swift
 import AVFoundation
 import Foundation
 
-/// 语音活动报告协议：向外部混音器提供统一的语音发言状态流
 @MainActor
 protocol SpeechActivityReporting: AnyObject {
   var onSpeakingChanged: ((Bool) -> Void)? { get set }
 }
 
-/// 将语音合成器的碎片化 utterance 回调聚合成单一高内聚的 "Speaking" 状态
 @MainActor
 final class SpeechActivityMonitor: NSObject, AVSpeechSynthesizerDelegate, SpeechActivityReporting {
-  /// 静音容忍窗口：略大于短语间自然停顿，又足以保证整句结束后音乐能及时回弹
   static let quietDelay: TimeInterval = 0.35
 
   var onSpeakingChanged: ((Bool) -> Void)?
   private var isSpeaking = false
   private var generation = 0
 
-  // MARK: - AVSpeechSynthesizerDelegate (跨线程跳板)
+  // MARK: - AVSpeechSynthesizerDelegate
 
   nonisolated func speechSynthesizer(
     _ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance
@@ -121,7 +116,7 @@ final class SpeechActivityMonitor: NSObject, AVSpeechSynthesizerDelegate, Speech
     Task { @MainActor in self.utteranceEnded() }
   }
 
-  // MARK: - 状态判定与防抖管线
+  // MARK: - Activity aggregation
 
   func utteranceStarted() {
     generation += 1
@@ -134,7 +129,6 @@ final class SpeechActivityMonitor: NSObject, AVSpeechSynthesizerDelegate, Speech
 
     Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(Self.quietDelay))
-      // 验证当前 token：如果在等待期内有新的 utterance 开始，generation 已被递增，直接丢弃过期的回弹信号
       guard let self, self.generation == currentToken else {
         return
       }
@@ -150,53 +144,29 @@ final class SpeechActivityMonitor: NSObject, AVSpeechSynthesizerDelegate, Speech
 }
 ```
 
-### 关键设计推演：
-* **为什么使用 `generation` 标记**：传统的 `Timer.invalidate()` 或 `Task.cancel()` 容易在并发边界发生竞态竞争。使用递增代数（Generation Token），无需对外部 Task 进行昂贵的生命周期管理，闭包内只需比较 `self.generation == currentToken`，自然消除 ABA 竞态陷阱；
-* **`0.35s` 的经验阈值**：英语与中文普通话连读时的词间停顿通常在 `120ms ~ 280ms`。设定 `350ms` 可以精准覆盖自然的喘息与断句，同时避免语音结束后音乐产生过长停滞。
+这里没有去维护待取消的 `Task` 引用，而是用了一个递增的整型标记 `generation`：每次状态变动都把它加一，延迟恢复任务启动时记下当时的值；等睡眠结束，只要发现当前的 `generation` 已经变了，说明等待期间有新事件发生，旧任务直接安静退出。
 
----
+这种做法省掉了不少句柄管理和取消竞态代码，但也有两个边界要靠上层兜底：一是 `generation` 只判断“恢复任务有没有过期”，如果上游本身会出现回调乱序，要单独处理；二是用户手动停止播报、切页或换语音源时，记得显式重置监听器状态。
 
-## 四、 跨平台会话协同：iOS 与 macOS 的差异治理
+## 四、iOS 音频会话与 macOS 生命周期分别治理
 
-在多端（Universal）架构中，`AVFoundation` 的音频会话策略有显著区别：
+双端共用播放器封装时，系统层面的音频仲裁差异很大，必须分开看待。
 
-### 1. iOS: 环境感知与次要音频避让
-iOS 拥有统一的系统级音频仲裁中心。应用如果作为沉浸式伴随应用，应当采用 `.ambient` 类别并允许 `.mixWithOthers`，同时监听外部媒体竞争：
+### iOS：分清次要音频避让和系统中断
 
-```swift
-#if os(iOS)
-let session = AVAudioSession.sharedInstance()
-// 与系统其他声音混音，跟随物理静音按键
-try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+背景音乐作为陪伴型次要音频，通常希望跟着机身静音开关走，同时不打断用户后台正在听的音乐或播客。这种场景下给 `AVAudioSession` 配置 [`.ambient` 类别](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/ambient) 并加上 `.mixWithOthers` 是标准做法。
 
-// 检查是否应当避让外部主音频（例如用户正在后台收听播客或接听电话）
-isSilencedBySystem = session.secondaryAudioShouldBeSilencedHint
+除了设置类别，还需要在启动时读取 `secondaryAudioShouldBeSilencedHint` 并监听 `silenceSecondaryAudioHintNotification`，在系统要求避让次要音频时暂停配乐。不过按 Apple 的 [silenceSecondaryAudioHintNotification 文档](https://developer.apple.com/documentation/avfaudio/avaudiosession/silencesecondaryaudiohintnotification)，**只有 App 处在前台且音频会话处于激活状态时，才会收到这条通知**。因此音频管理层在激活会话或每次切回前台时，最好主动再读一次当前的提示状态，避免沿用切后台之前的旧值。
 
-// 注册通知，响应系统次要音频静音状态突变
-silenceObserver = NotificationCenter.default.addObserver(
-  forName: AVAudioSession.silenceSecondaryAudioHintNotification,
-  object: session,
-  queue: .main
-) { [weak self] notification in
-  let raw = notification.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt
-  let begins = raw.flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:)) == .begin
-  MainActor.assumeIsolated {
-    self?.setSilencedBySystem(begins)
-  }
-}
-#endif
-```
+另一个容易漏掉的点是，[secondaryAudioShouldBeSilencedHint](https://developer.apple.com/documentation/avfaudio/avaudiosession/secondaryaudioshouldbesilencedhint) 只负责次要音频避让；电话打断、闹钟响起以及耳机拔插带来的音频路由变化，走的是独立的通知通道，需要分开监听并决定恢复策略。
 
-### 2. macOS: 窗口生命周期与进程级独立
-macOS 平台没有强制全局排他的 `AVAudioSession`，每个 App 直接向 CoreAudio 拓扑输出 PCM 采样。但 macOS 面临**窗口生命周期与持久化状态陷阱**：
-- 用户最小化或关闭主窗口时，需主动感知并调用 `player.pause()`；
-- 使用 `AVAudioPlayer` 时必须显式配置 `numberOfLoops = -1` 并在恢复播放时使用平滑淡入（Fade-in 1.2s），防止冷启动跳变。
+### macOS：靠窗口和页面生命周期控停
 
----
+原生 macOS 应用没有 iOS 这套全局 `AVAudioSession` 仲裁。背景音乐在窗口关闭、最小化或离开阅读页时要不要停，全看产品自身约定——如果音乐只属于某个具体页面，直接把启停挂在该页面的生命周期上，最能避免“窗口都关了、音乐还在后台循环”的尴尬。
 
-## 五、 Swift 6 严格并发下的完整 `BackgroundMusicPlayer` 实现
+## 五、播放器参考实现与 Swift 并发边界
 
-在 Swift 6 模式下，多媒体生命周期管理需确保跨 Actor 访问的安全可控。关于 Swift 6 区域隔离与 Sendable 闭包逃逸的系统性解析，可参阅深度前文 [Swift 6 严格并发检查下的数据隔离与 Sendable 实战陷阱](/posts/swift-6-strict-concurrency-traps/){:target="_blank" rel="noopener"}。同时，在跨平台系统事件监听设计上，我们延续了类似 [Levelory 剪贴板本地优先安全设计](/posts/mac-clipboard-security-local-first/){:target="_blank" rel="noopener"} 中对系统级状态变化的最小化信任与防御性隔离原则。
+下面给出一个精简版的 `BackgroundMusicPlayer`，聚焦在循环播放、冷启动淡入、音量闪避和 iOS 次要音频避让上；至于会话激活、回前台状态刷新、中断恢复和错误上报，通常交由上层音频协调器统一接入：
 
 ```swift
 import AVFoundation
@@ -219,7 +189,7 @@ final class BackgroundMusicPlayer: BackgroundMusicPlaying {
   private var isDucked = false
   private var isSilencedBySystem = false
 
-  /// silenceObserver 在 init 中创建并在 deinit 中释放，通过 nonisolated(unsafe) 规避 MainActor 跨生命周期析构检查
+  // Written once in init, read once in deinit.
   nonisolated(unsafe) private var silenceObserver: NSObjectProtocol?
 
   init() {
@@ -259,7 +229,6 @@ final class BackgroundMusicPlayer: BackgroundMusicPlaying {
 
     guard !isSilencedBySystem, let player, !player.isPlaying else { return }
 
-    // 从静音渐进淡入，消除播放启动爆音
     player.volume = 0
     player.play()
     player.setVolume(targetVolume, fadeDuration: 1.2)
@@ -275,7 +244,6 @@ final class BackgroundMusicPlayer: BackgroundMusicPlaying {
     guard ducked != isDucked else { return }
     isDucked = ducked
 
-    // 下潜需果断 (150ms)，回弹需柔和 (800ms)
     player?.setVolume(targetVolume, fadeDuration: ducked ? 0.15 : 0.8)
   }
 
@@ -294,17 +262,20 @@ final class BackgroundMusicPlayer: BackgroundMusicPlaying {
 }
 ```
 
----
+在 Swift 6 严格并发检查下，这段代码里有两处隔离细节值得单独拎出来说：
 
-## 六、 验证与自检清单
+- **通知闭包回切主隔离域**：因为 `addObserver` 显式指定了 `queue: .main`，回调一定在主线程触发，用 `MainActor.assumeIsolated` 即可安全调用 `@MainActor` 方法。
+- **析构函数里的观察者解绑**：`deinit` 默认是非隔离的，直接访问 `@MainActor` 属性会触发编译错误。如果工具链已经支持 Swift 6.2 的 `isolated deinit`，直接给析构加上隔离最干净；在较早的工具链下，用 `nonisolated(unsafe)` 是常见折中，但前提是把写操作严格收口在 `init` 里——一旦后续改成允许动态重绑观察者，就必须重新设计并发安全边界。关于 Swift 6 下这类隔离陷阱的更多拆解，可延伸阅读 [Swift 6 数据隔离与 Sendable 实践](/posts/swift-6-strict-concurrency-traps/)。
 
-在将音频混音管线推向生产环境前，建议执行以下四道验证闸门：
+## 六、上线前值得过一遍的验证项
 
-| 校验维度 | 验证手段 | 预期表现 |
+编译器能帮你守住并发隔离，但听感顺不顺耳、系统事件切得干不干净，只能在目标设备上实测确认：
+
+| 检查项 | 测试方式 | 关注重点 |
 | :--- | :--- | :--- |
-| **波形连续性** | 将真机连接至 Mac，使用 QuickTime 录制音频输出并导入 Logic Pro / Audacity | 音量过渡期无垂直陡坡剪切，无高频点击（Click）冲激 |
-| **断句稳定性** | 连续播放多句含逗号、顿号的长难句合成语音 | 背景音乐在断句期间平稳保持下潜状态，整句结束后平缓回升 |
-| **外部音频竞争** | 播放过程中后台播放 Apple Music 并接听电话 | iOS 端背景音乐自动暂停并响应恢复；无音轨重叠与冲突 |
-| **Swift 6 数据隔离** | 开启 `-strict-concurrency=complete` 编译构建 | 零编译器并发警告，无跨 Actor 引用泄漏 |
+| 音量过渡 | 目标设备戴耳机听测，必要时录出音频看波形 | 压低与恢复过渡平滑，没有明显爆音 |
+| 分段连播 | 连播多条 utterance，拉长和缩短段间停顿 | 缓冲窗内稳定压低，整段结束后自然回弹 |
+| 系统音频竞争 | 播放时打开其他音乐、拨动静音键、模拟来电和拔插耳机 | 次要音频避让和中断恢复各归其位 |
+| 生命周期与并发 | 关页、关窗、停播；开启严格并发检查构建 | 无残留后台播放，编译零并发警告 |
 
-通过严谨的非对称衰减算法与世代去抖监听器，开发者既能保留背景音带来的沉浸式氛围，又能为核心语音交付清脆利落的高保真听觉体验。
+如果业务后期演进到多音轨混音、实时滤波或均衡器，把底层实现替换成 `AVAudioEngine` 即可——外层的 `BackgroundMusicPlaying` 协议和 `SpeechActivityMonitor` 已经把状态协同和播放器解耦开来，换完底层后再把上面四项回归一遍就稳了。

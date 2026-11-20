@@ -43,6 +43,7 @@ package-lock.json
 # ==============================================================================
 # WeChat Publishing & Local Drafts
 # ==============================================================================
+.env*
 .wechat.yml
 .wechat-cache.json
 wechat-publisher/*
