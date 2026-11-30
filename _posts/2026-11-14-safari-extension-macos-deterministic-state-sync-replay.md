@@ -4,7 +4,7 @@ title: "Safari 扩展与 macOS 宿主的状态同步：任务认领、异步清�
 date: 2026-11-14 00:00:00 +0800
 categories: [Engineering, Apple]
 tags: [macos, safari-extension, swift, concurrency, actor, architecture, replay]
-description: "剖析 Safari 扩展与 macOS 宿主通过 Native Messaging 同步状态时的典型难题，梳理任务认领校验、回执超时退出、同步撤销与异步清理分工，以及离线回放的排序和读写隔离。"
+description: "剖析 Safari 扩展与 macOS 宿主通过 Native Messaging 同步状态时的典型难题，梳理任务认领三道校验、超时退出、无死锁异步测试与只读离线回放方案。"
 image:
   path: /assets/img/post/safari-extension-macos-deterministic-state-sync-replay/cover.png
   alt: "Safari 扩展与 macOS 原生宿主跨进程状态同步与离线回放结构"
@@ -13,34 +13,41 @@ article_type: news
 mermaid: true
 ---
 
-用 Safari Web Extension 搭配 macOS 原生宿主进程做工具时，跨进程通信往往比预期脆弱得多。扩展在浏览器里发出一条消息，等它穿过 `Native Messaging` 管道到达 Swift 宿主时，用户可能已经切到别的标签页，发起动作的 Popup 也可能早已关闭。
+开发 macOS 公众号数据分析工具 [Fubiao](https://apps.apple.com/app/id6801544241){:target="_blank" rel="noopener"} 时，整条采集链路横跨两个独立的运行环境：**Safari 扩展**运行在浏览器里，负责从后台页面采集数据快照；**macOS 原生主 App** 运行在独立进程里，负责把快照写进本地 SQLite 并做分析。两者靠苹果提供的 `Native Messaging` 互传 JSON 消息。
 
-如果恢复逻辑只盯着消息体本身，很容易把动作打到错的页面上，或者因为死等一条永远不会回来的回执而让整个状态机停摆。[Fubiao](https://apps.apple.com/app/id6801544241){:target="_blank" rel="noopener"} 的这套改造围绕三个核心环节展开：任务认领绑定页面上下文、测试边界拆分同步撤销与异步清理、抓取归档在只读与隔离环境里离线回放。文中 Swift 片段用于说明核心机制，省去了项目内部类型定义、持久化细节和部分错误处理。
+刚上手时很容易把 `Native Messaging` 当成普通的接口调用，但在真实浏览器里很快会遇到两类让人头疼的故障：
 
-## 一、为什么不能把 Native Messaging 当成普通请求
+1. **指令打到了错的页面**：扩展刚向主 App 汇报“当前页面断连，需要恢复采集”，消息还在管道里排队，用户顺手切到了另一个标签页，主 App 发回来的恢复动作就会落到错误的页面上。
+2. **弹窗一关，主 App 永远干等**：用户点开浏览器扩展弹窗（Popup）触发了操作，随后点了一下页面空白处关掉弹窗。挂在弹窗里的回调瞬间销毁，主 App 收不到回执，如果没有超时退路，整个同步状态就会一直卡在“进行中”。
 
-Safari 扩展跑在 WebKit 沙盒里，原生宿主跑在独立的 macOS 进程里，中间隔着异步 JSON 管道。真正让人头疼的不是消息丢失，而是两端的状态节奏完全不同步：
+这篇文章拆解 Fubiao 解决这类跨进程同步问题的三块核心设计：**怎么用认领校验和超时退出锁死恢复状态**、**怎么在自动化测试里避免并发清理死锁**，以及**怎么用只读离线回放把偶发乱序稳定复现出来**。（文中 Swift 片段只保留核心机制，省去了项目内部类型定义与部分错误处理。）
 
-- **页面状态随时可能漂移**：扩展刚采集完当前页的上下文信息，用户切走标签页或页面发生重定向，等宿主排队处理到这条消息时，它对应的页面上下文已经过时了。
-- **Popup 生命周期极短**：只要任务依赖 Popup 里的回调，用户点一下浏览器空白处关掉弹窗，挂在里面的请求和回调瞬间中断，宿主如果不设超时退路，就会一直卡在“进行中”。
+## 一、为什么 Safari 扩展和 macOS 主 App 很难步调一致
+
+Safari 扩展跑在 WebKit 沙盒里，macOS 主 App 跑在原生进程里，中间隔着异步消息管道。真正麻烦的并不是消息发丢，而是两端对“现在处于什么状态”的认知永远有时间差：
+
+- **页面上下文随时失效**：浏览器里的标签页切换、页面跳转完全由用户驱动，主 App 收到消息并开始处理时，消息里描述的页面可能已经不是当前页了。
+- **Popup 生命周期极短**：扩展弹窗只要失去焦点就会被系统销毁，任何指望弹窗常驻并回传结果的设计，在真实使用中都非常脆弱。
+
+为了把职责划清，整个链路拆成了两段：线上运行时，由主 App 里的 `ConnectorRecoveryCoordinator`（一个 Swift Actor）统一调度恢复动作并落库；排查乱序故障时，则把抓取到的数据导出为归档包，交给 `CaptureReplaySession` 在脱离浏览器的隔离环境里重放。
 
 ```mermaid
 %% caption: Safari 扩展与 macOS 原生宿主的跨进程边界
 flowchart LR
     Tab["当前标签页 DOM"] --> Ext["Safari 扩展<br/>Background / Popup"]
-    Ext <-->|"Native Messaging"| Coord["ConnectorRecoveryCoordinator<br/>(Swift Actor)"]
+    Ext <-->|"Native Messaging"| Coord["ConnectorRecoveryCoordinator<br/>(主 App 恢复协调器)"]
     Coord --> Store["SQLite 持久化库"]
-    Archive["只读抓取归档"] --> Replay["CaptureReplaySession"]
-    Replay --> Isolated["隔离回放存储"]
+    Archive["只读抓取归档"] --> Replay["CaptureReplaySession<br/>(离线回放)"]
+    Replay --> Isolated["临时隔离存储"]
 ```
 
-## 二、把校验和占位锁进同一次认领
+## 二、给恢复动作上三道锁：认领校验与超时退出
 
-为了堵住并发状态错位，`ConnectorRecoveryCoordinator` 通过 Swift Actor 串行管理恢复状态。下发任何恢复动作前，先在一段不含 `await` 的同步临界区里先完成三项校验，全部通过后再占用 `inFlight` 状态槽位：
+要防止指令发重或发错页面，不能靠扩展和主 App 各自猜状态，必须由主 App 里的 `ConnectorRecoveryCoordinator` 充当唯一“守门员”。它用 Swift Actor 串行管理恢复状态，每次要下发恢复动作前，先在一段**不含 `await`** 的同步代码里连过三道校验，全部通过才占用 `inFlight`（进行中）槽位：
 
-1. 消息携带的 `tabId` 和宿主当前记录的目标标签页一致；
-2. `revision` 与宿主当前版本号一致；
-3. 当前没有尚未结束的 `inFlight` 动作。
+1. **`tabId` 一致**：确认消息对应的标签页，就是主 App 当前盯住的目标标签页，排除用户刚切走页面的旧消息；
+2. **`revision`（状态版本号）一致**：确认这条请求不是几秒前过期的旧状态快照；
+3. **`inFlight` 为空**：确认当前没有正在跑的恢复动作，避免同一时间发出两条指令互相冲突。
 
 ```swift
 public actor ConnectorRecoveryCoordinator {
@@ -77,10 +84,10 @@ public actor ConnectorRecoveryCoordinator {
 }
 ```
 
-落地到生产实现时，除了这段内存里的核对与占位，还要补上 `evidenceToken` 的有效性验证以及落盘持久化——尤其要注意落盘一旦经过 `await`，挂起期间的状态重入以及写库失败后的占位释放都要一并兜住。
+这里有一个 Swift 并发里极容易忽略的细节：**检查条件和写 `self.inFlight` 之间绝不能夹着 `await`**。如果校验完先去异步写 SQLite 再占位，Actor 在挂起期间就会放进下一条请求，导致两条恢复动作同时通过校验。实际落地时，如果后续持久化需要 `await`，应当在内存中先占住槽位、校验 `evidenceToken`，一旦写库失败再把槽位释放回去。
 
 ```mermaid
-%% caption: 基于标签页与代际校验的任务认领时序
+%% caption: 基于标签页与版本号校验的任务认领时序
 sequenceDiagram
     autonumber
     participant Ext as "Safari 扩展"
@@ -89,20 +96,22 @@ sequenceDiagram
     participant Engine as "恢复执行器"
 
     Ext->>Coord: "claimRecovery(tabId, revision, token)"
-    Coord->>Coord: "校验 tabId / revision / inFlight"
-    alt "上下文过期或已有任务执行中"
+    Coord->>Coord: "同步校验 tabId / revision / inFlight"
+    alt "页面已切换、版本过期或已有任务在跑"
         Coord-->>Ext: "拒绝认领并丢弃"
-    else "校验通过"
-        Coord->>Store: "持久化认领记录"
-        Coord->>Engine: "分发恢复动作"
+    else "三项校验全部通过"
+        Coord->>Store: "记录本次认领"
+        Coord->>Engine: "下发恢复动作"
     end
 ```
 
-另外有一个跨进程系统绕不开的事实：宿主手里的记录本身也可能略滞后于浏览器。认领通过只能说明消息符合宿主当下已知的状态，执行侧在真正改动页面前，依然要做最后一次页面核对。
+另外，主 App 记住的标签页状态天然略滞后于浏览器。主 App 放行只代表这条请求符合“主 App 已知的最新状态”，扩展执行侧在真正操作页面 DOM 之前，依然要再核对一次当前标签页是否匹配。
 
-### 回执丢失后怎么优雅退出
+### 弹窗关掉、回执永远不回来怎么办？
 
-以 10 秒作为示例超时窗口，读取状态快照时一并检查并清理超时的 `inFlight`：释放槽位、记下失败状态，同时把动作 ID 收进 `completedActions`：
+如果用户刚发起动作就点空白处关掉了 Popup，主 App 永远等不到成功回执，`inFlight` 就会一直被占着，后续所有恢复请求都会被挡在门外。
+
+解法是给 `inFlight` 加上明确的超时退出窗口。下面这段代码以 10 秒为例：每次读取状态快照时顺带检查当前任务是否超时；一旦超时，立刻清空 `inFlight` 释放槽位、标记失败，并把该动作的 ID 记进 `completedActions`：
 
 ```swift
 public func snapshot(now: Date = .now) -> ConnectorRecoverySnapshot {
@@ -119,15 +128,13 @@ public func snapshot(now: Date = .now) -> ConnectorRecoverySnapshot {
 }
 ```
 
-要让这套超时退出机制稳定生效，依赖三个配套条件：
+把超时动作 ID 放进 `completedActions` 非常关键——万一那条“失联”的旧回执在 20 秒后突然迟到了，回执入口只要查一遍 `completedActions`，就能直接丢弃，不会把新一轮任务的状态冲乱。实际工程中还需要补齐三处配套：如果上层没有定期读取 `snapshot(now:)`，需要额外挂一个超时定时器；`completedActions` 要设容量上限或淘汰窗口避免无限增长；此外，宿主超时并不代表浏览器里的旧脚本已经自动停掉，重试前执行侧仍需核对动作版本，防止新旧操作同时改同一个页面。
 
-- 清理绑在 `snapshot(now:)` 上，如果没有外层轮询，还得另挂独立的超时触发器；
-- 回执入口必须查一遍 `completedActions`，否则超时 ID 放进去也挡不住迟到响应篡改新状态，同时给这个集合设好淘汰窗口或上限；
-- 超时只代表宿主不再干等，并不保证浏览器里正在执行的旧动作已经中止——允许发起重试之前，执行侧还要核对动作代际或确认旧动作取消，防止新旧两次操作同时作用在同一页面上。
+## 三、测试踩坑：别在同步回调里拿信号量硬等异步清理
 
-## 三、同步回调里不要拿信号量硬等异步清理
+恢复状态机写好后，在编写自动化回归测试时，我们遇到了第二个很隐蔽的问题。
 
-写恢复测试时，常常要模拟“刚读完恢复任务、会话就失效了”的时序。一个非常危险的捷径，是在同步回调里直接用 `DispatchSemaphore` 阻塞等待异步停机任务：
+为了验证“主 App 刚读完待恢复任务，连接会话突然失效”这个边界，测试需要在同步回调 `onReadRecoveryJobs` 里立刻让运行环境停机。最直觉、但也最危险的写法，是在回调里塞一个 `DispatchSemaphore` 去死等异步清理函数 `deactivate()`：
 
 ```swift
 jobs.onReadRecoveryJobs = {
@@ -140,9 +147,9 @@ jobs.onReadRecoveryJobs = {
 }
 ```
 
-`gate.wait()` 会直接阻塞当前线程。一旦 `deactivate()` 正好要回到这条线程或争抢它占住的资源，又或者并发线程池槽位吃紧，整条测试就会陷入死锁。
+这段代码在单跑时可能偶尔通过，放到并发环境下就会毫无征兆地卡死。原因在于 `gate.wait()` 直接堵死了当前线程：只要 `deactivate()` 内部恰好要切回这条线程、或者需要争抢被当前线程占住的锁与并发线程池槽位，整个测试就会陷入死锁。
 
-把“立刻让会话失效”和“异步释放资源”拆成两步会清晰得多：同步回调里只调用具备线程安全边界的 `revokeSession()` 将状态标记为失效，真正的异步清理放到外层正常 `await`：
+把“立刻让会话失效”和“异步释放底层资源”拆成两步，问题就迎刃而解了：同步回调里只做轻量的线程安全状态切换（`runtime.revokeSession()`），把真正需要 `await` 的资源清理留给外层测试代码按正常异步流程收尾：
 
 ```swift
 jobs.onReadRecoveryJobs = {
@@ -155,17 +162,19 @@ XCTAssertEqual(snapshot.nextAction, .confirmTask)
 await runtime.deactivate()
 ```
 
-排查这类偶发卡死时，先抓取线程堆栈定位阻塞点，改完再按原复现条件反复跑几次确认。关于 Swift 6 下并发隔离的更多细节，可以参考 [Swift 6 数据隔离与 Sendable 实践](/posts/swift-6-strict-concurrency-traps/)。
+排查这类偶发卡死时，先抓一份线程堆栈就能一眼看清是谁在等谁。关于 Swift 6 下并发隔离与避免阻塞协作线程池的更多细节，可以参考 [Swift 6 数据隔离与 Sendable 实践](/posts/swift-6-strict-concurrency-traps/)。
 
-## 四、用离线回放锁住事件顺序，同时隔开写入
+## 四、偶发乱序怎么查？脱离浏览器做只读离线回放
 
-跨进程状态机最难查的是偶发乱序。`CaptureReplaySession` 的思路，是直接读取导出的 `.fubiao-archive` 归档包，脱离 Safari 浏览器重跑数据采集与查询链路。它能按约定规则稳定重放归档里的事件；如果要还原原始到达顺序，还得在采集阶段记下稳定序号，没录进归档的浏览器调度细节没法靠回放凭空补出来。
+跨进程通信最折磨人的是偶发乱序——用户反馈某次抓取的数据顺序不对，开发者在 Xcode 里连着 Safari 单步调试却怎么都复现不出来。
 
-### 为排序键补齐相等时的次级比较规则
+`CaptureReplaySession` 的思路很简单：**把排查和浏览器解耦**。直接把抓取现场导出成 `.fubiao-archive` 归档包，脱离 Safari 浏览器，在本地重复跑同一套数据导入和查询链路。只要排序规则是确定的，同一个归档包跑一百次都会得到完全一致的结果（当然，如果要精确还原浏览器当初的原始到达顺序，还得在采集阶段就打上递增序号，回放本身无法凭空补出未记录的调度细节）。
 
-每条记录同时带有任务完成时间 `completedAt` 和快照到达时间 `snapshotArrivedAt`。受浏览器调度和管道抖动影响，先完成的任务未必先到达，排序不能在两个时间字段间含糊切换；遇到时间完全相等时，还要保持同一来源报告的归属关系。
+### 两个时间戳打架时，如何定出稳定顺序
 
-下面的比较器按完成时间、报告 ID、到达时间三级递增排序：
+每条采集记录同时带有两个时间：**任务完成时间** `completedAt` 和 **快照到达主 App 的时间** `snapshotArrivedAt`。受浏览器调度和管道抖动影响，先完成的任务未必先到达主 App；如果两条记录的完成时间刚好相同，还容易把同一份报告里的数据打散。
+
+为此，`ReplayTaskComparator` 规定了清晰的三级递增排序规则——先比完成时间，相等再按来源报告 ID（`sourceReportId`）归组，最后才比到达时间：
 
 ```swift
 public struct ReplayTaskComparator {
@@ -181,25 +190,23 @@ public struct ReplayTaskComparator {
 }
 ```
 
-如果三个字段全相等、且先后顺序确实会影响最终结果，就再加一个持久稳定的区分键；若业务上等价，把这一前提写明即可。此外，跨进程摘要里的时间戳统一好序列化格式和精度能消除格式差异，但截断精度本身不会消除采集误差，还可能把原本微小的先后差掩盖掉。
+如果业务上三个字段全相等时先后顺序仍会影响结果，就再补一个稳定的主键兜底；另外跨进程传输时间戳时要统一序列化精度，避免过粗的截断把原本有先后的两条记录压成同一秒。
 
-### 源归档只读，派生状态写进临时隔离库
+### 源归档只读，回放写入彻底隔离
 
-拿真实归档跑回放调试，最忌讳误将测试数据写回线上库或日常配置。把只读源连接和临时隔离库彻底拆开，并在回归测试里断言源归档字节没有发生任何改动，读写边界最清晰。本地沙盒与最小权限边界的更多讨论，见 [本地 MCP Server 的安全边界设计](/posts/safe-local-mcp-server-architecture/)。
+拿真实用户归档做本地回放调试时，最怕手滑把测试数据写回线上库或破坏原始归档。Fubiao 的做法是把两条路径物理拆开：**源归档文件强制只读打开，回放产生的所有派生状态全部写进临时隔离库**，并在回归测试里直接校验源归档字节前后零改动。关于本地工具如何守住只读与最小权限边界，还可以对照参考 [本地 MCP Server 的安全边界设计](/posts/safe-local-mcp-server-architecture/)。
 
-## 五、验收应聚焦核心行为，而非只看用例数量
+## 五、跨进程状态同步最该守住的 5 个检查点
 
-这套跨进程同步和离线回放机制，核心要验清楚下面五块边界：
+如果你也在做 Safari Web Extension 与 macOS 原生 App 的协同开发，上线前可以顺着这 5 个核心场景逐项核对：
 
-| 边界 | 覆盖场景 | 预期结果 |
+| 检查点 | 重点覆盖场景 | 预期行为 |
 | :--- | :--- | :--- |
-| 任务认领 | 旧 revision、标签页切换、重复认领 | 拒绝无效动作，不覆盖当前占位 |
-| 回执处理 | Popup 关闭、回执超时、响应迟到 | 等待按预期退出，迟到响应不篡改新状态 |
-| 测试调度 | 读取任务期间撤销会话 | 停止恢复动作，异步清理正常完成 |
-| 离线回放 | 时间戳相等、到达乱序、重复运行 | 保持报告归属，顺序和派生结果稳定一致 |
-| 存储隔离 | 回放期间触发写入 | 源归档零改动，写入只落在隔离库 |
-
-用例总数能说明套件规模，却替代不了行为覆盖本身。整理验证结论时，把覆盖场景、对应版本和实际运行结果一并写清；如果涉及偶发卡死，再补上复现条件和重复压测次数。
+| **任务认领** | 切走标签页、旧版本号消息、重复发起恢复 | 同步拒绝无效请求，绝不覆盖当前 `inFlight` 占位 |
+| **回执超时** | Popup 被关掉、回执超时、旧回执迟到 | 超时后自动释放槽位，迟到回执被 `completedActions` 拦截 |
+| **测试并发** | 读取任务中途强制撤销会话 | 回调内只做同步状态标记，异步停机留给外层 `await` 不死锁 |
+| **离线回放** | 乱序到达、时间戳相同、重复重放 | 三级排序保住报告归属，多次重放结果完全一致 |
+| **读写隔离** | 回放过程中触发数据写入 | 源归档文件保持零字节改动，写入全部落在临时隔离库 |
 
 ---
 
