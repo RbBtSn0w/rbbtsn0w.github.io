@@ -46,8 +46,10 @@ package-lock.json
 .env*
 .wechat.yml
 .wechat-cache.json
+# Temporary until wechat-publisher PR-A (XDG paths) releases to npm
 wechat-publisher/*
 wechat-drafts/
+.cache/
 .temp/
 tmp/
 
