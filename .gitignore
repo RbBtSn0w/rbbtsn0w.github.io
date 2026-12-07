@@ -49,6 +49,7 @@ package-lock.json
 # Temporary until wechat-publisher PR-A (XDG paths) releases to npm
 wechat-publisher/*
 wechat-drafts/
+_drafts/weekly-retrospectives/
 .cache/
 .temp/
 tmp/
