@@ -204,4 +204,4 @@ custom_rules:
 | 安全区 | 左右内边距始终对称 | 四边缩进变化后无内容遮挡或错位 |
 | 窗口归属 | 全局只维护一个主窗口 | 每个 Scene 持有独立窗口与上下文 |
 
-测试覆盖分屏、自由缩放、横竖屏切换以及多窗口；如果业务面向外接显示器，再补一轮跨屏倍率测试。除了盯着有没有裁切和 Auto Layout 约束报错，也别漏掉检查缩放后的滚动位置和按钮点击热区。
+测试覆盖分屏、自由缩放、横竖屏切换以及多窗口；如果业务面向外接显示器，再补一轮跨屏倍率测试。除了盯着有没有裁切和 Auto Layout 约束报错，也别漏掉检查缩放后的滚动位置（SwiftUI 场景下如何保持阅读锚点可参考 [SwiftUI 尺寸重排下的滚动位置保持](/posts/swiftui-scrollposition-reflow-nsitemprovider-drop/)）和按钮点击热区（自动化回归中的 `isHittable` 校验边界可参考 [确定性 Apple UI 测试与环境隔离](/posts/deterministic-apple-ui-testing-isolation-architecture/)）。

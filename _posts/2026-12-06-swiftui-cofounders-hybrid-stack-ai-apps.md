@@ -177,8 +177,8 @@ flowchart TB
 
 上面聊到的“混合技术栈下沉”、“最小权限与确定性测试”以及“面向细分痛点的小众原生软件”，并不只是看完视频后的纸面推演。过去半年，我沿着这套工程原则先后在 Mac App Store 上架了三款定位极度垂直的纯原生工具，每一款都对应一个明确的高频痛点：
 
-- **[Levelory（层迹）](https://apps.apple.com/app/id6797350200){:target="_blank" rel="noopener"}**（[官网介绍](https://levelory.rbbtsn0w.me){:target="_blank" rel="noopener"}）：基于 **Swift 6 + AppKit** 打造的本地优先智能剪贴板。主打 0.5 秒高密度扫视、毫秒呼出的 Quick Paste、连续表单录入的顺序粘贴队列、离线图片 OCR 搜索，以及自动排除密码管理器的零云端隐私架构。
-- **[ParcelScope（安装包检查器）](https://apps.apple.com/app/id6821906122){:target="_blank" rel="noopener"}**（[产品主页](https://parcelscope.rbbtsn0w.me/zh/){:target="_blank" rel="noopener"}）：面向 macOS 开发者与安全审阅者的离线 `.pkg` 与系统回执透视工具。核心边界全部落在只读 App Sandbox 与 Security-Scoped Bookmark 降权上，打开前即可离线核查包内文件清单、签名与安装收据健康状态。
+- **[Levelory（层迹）](https://apps.apple.com/app/id6797350200){:target="_blank" rel="noopener"}**（[官网介绍](https://levelory.rbbtsn0w.me){:target="_blank" rel="noopener"}）：基于 **Swift 6 + AppKit** 打造的本地优先智能剪贴板。主打 0.5 秒高密度扫视、毫秒呼出的 Quick Paste、连续表单录入的顺序粘贴队列、离线图片 OCR 搜索，以及自动排除密码管理器的[零云端隐私与 Data Protection Keychain 设计](/posts/mac-clipboard-security-local-first/)。
+- **[ParcelScope（安装包检查器）](https://apps.apple.com/app/id6821906122){:target="_blank" rel="noopener"}**（[产品主页](https://parcelscope.rbbtsn0w.me/zh/){:target="_blank" rel="noopener"}）：面向 macOS 开发者与安全审阅者的离线 `.pkg` 与系统回执透视工具。核心边界全部落在[只读 App Sandbox 与 Security-Scoped Bookmark 降权](/posts/macos-app-sandbox-read-only-bookmark-atomic-replace/)上，打开前即可离线核查包内文件清单、签名与安装收据健康状态。
 - **[Fubiao: Creator Analytics & AI](https://apps.apple.com/app/id6801544241){:target="_blank" rel="noopener"}**：结合 Safari 扩展与 macOS 原生宿主的创作者数据分析工具。所有数据落在本地 SQLite，通过 Swift Actor 状态协调与只读离线回放保证跨进程采集稳定，适合公众号创作者长期复盘阅读与互动数据。
 
 如果你也在用 SwiftUI、AppKit 和 AI Agent 打磨自己的 Apple 平台作品，欢迎在评论区聊聊你的技术栈边界——你是在什么节点决定从 SwiftUI 下沉到 AppKit/UIKit 的？
