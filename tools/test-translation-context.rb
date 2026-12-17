@@ -47,6 +47,43 @@ assert(entity.element.children.any? { |n| n.type == :entity }, 'Entity nodes wer
 literal_placeholder = TranslationUnit.new(parse_markdown('原样保留 `[value missing]`。').root.children.first)
 literal_placeholder.apply('Keep [[[0]]][value missing][[[/0]]] literally.')
 
+# Stage 1 hardening: marker normalization, legal reordering, malformed rejection, and per-unit retry
+normalized_doc = parse_markdown('基于 `A` 构建 **B**。')
+normalized_unit = TranslationUnit.new(normalized_doc.root.children.first)
+normalized_unit.apply('Build 【【【 1 】】】B【【【 / 1 】】】 on top of [[[ 0 ]]]A[[[ / 0 ]]].')
+assert(normalized_doc.to_html.include?('<strong>B</strong> on top of <code>A</code>.'), 'Reordered + normalized inline markers failed')
+
+reject_translation('基于 `A` 和 **B**。', '[[[0]]]A[[[1]]]B[[[/0]]][[[/1]]]')
+reject_translation('**包含 `A` 的粗体**。', '[[[1]]]A[[[/1]]] [[[0]]]bold[[[/0]]].')
+reject_translation('基于 `A` 和 **B**。', '[[[0]]]A[[[/0]]][[[1]]]B[[[/1]]]')
+
+retry_calls = 0
+retried = build_translation(
+  "---\ntitle: 标题\ndescription: 描述\n---\n第一段 `A`。\n\n第二段 **B**。\n",
+  translator: lambda { |queries, _target|
+    retry_calls += 1
+    if retry_calls == 1
+      ['Title', 'Desc', 'First [[[0]]]A[[[/0]]].', 'Broken B']
+    else
+      assert(queries == ['第二段 [[[0]]]B[[[/0]]]。'], "Unexpected retry query: #{queries.inspect}")
+      ['Second [[[0]]]B[[[/0]]].']
+    end
+  }
+)
+assert(retry_calls == 2, 'Expected single-unit fallback retry to run once')
+assert(retried[:translations]['en'][:content].include?('<strong>B</strong>'), 'Per-unit retry did not restore bold node')
+
+begin
+  build_translation(
+    "---\ntitle: 标题\ndescription: 描述\n---\n第一段 `A`。\n",
+    translator: ->(queries, _t) { queries.length == 1 ? ['Lost marker A'] : ['Title', 'Desc', 'Lost marker A'] }
+  )
+rescue ArgumentError => e
+  assert(e.message.include?('unit #0 (query #2):') && e.message.include?('expected: 0,/0 | actual:'), "Unexpected diagnostic format: #{e.message}")
+else
+  raise 'Expected structured diagnostic failure'
+end
+
 Dir[File.join(__dir__, 'fixtures/translation-context/*.json')].each do |path|
   fixture = JSON.parse(File.read(path))
   slug = File.basename(path, '.json')

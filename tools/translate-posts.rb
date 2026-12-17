@@ -8,6 +8,7 @@ require 'json'
 require 'net/http'
 require 'nokogiri'
 require 'pathname'
+require 'set'
 require 'time'
 require 'tempfile'
 require 'uri'
@@ -283,17 +284,21 @@ end
 # describe the existing AST; returned markup/attributes are never trusted.
 class TranslationUnit
   TOKEN = /\[\[\[(\/?)(\d+)\]\]\]/
+  RELAXED_MARKER = /\[\[\[\s*(\/?)\s*(\d+)\s*\]\]\]|【【【\s*(\/?)\s*(\d+)\s*】】】/
+  BRACKET_FRAGMENT = /[\[\【]{2,}[^\]\】\n]{0,20}[\]\】]{2,}|\[\[\[[^\n]{0,16}/
   INLINE_CONTAINERS = %i[strong em a].freeze
+  MAX_PER_UNIT_RETRIES = 3
   attr_reader :element, :source
 
   def initialize(element)
     @element = element
     @nodes = []
-    @source = element.children.map { |child| serialize(child) }.join
+    @parent_of = {}
+    @source = element.children.map { |child| serialize(child, parent_id: nil) }.join
     @tokens = @source.scan(TOKEN)
   end
 
-  def serialize(node)
+  def serialize(node, parent_id: nil)
     if node.type == :text
       raise ArgumentError, 'reserved translation marker in source' if node.value.include?('[[[')
 
@@ -301,8 +306,9 @@ class TranslationUnit
     end
     id = @nodes.length
     @nodes << node
+    @parent_of[id] = parent_id
     text = if INLINE_CONTAINERS.include?(node.type)
-             node.children.map { |child| serialize(child) }.join
+             node.children.map { |child| serialize(child, parent_id: id) }.join
            else
              literal(node)
            end
@@ -318,17 +324,70 @@ class TranslationUnit
     Nokogiri::HTML.fragment(html).text
   end
 
+  def normalize_markers(text)
+    text.gsub(RELAXED_MARKER) do |matched|
+      slash = Regexp.last_match(1) || Regexp.last_match(3) || ''
+      raw_id = Regexp.last_match(2) || Regexp.last_match(4)
+      id = raw_id.to_i
+      if id >= 0 && id < @nodes.length
+        "[[[#{slash}#{id}]]]"
+      else
+        matched
+      end
+    end
+  end
+
+  def format_tokens(tokens)
+    tokens.map { |slash, id| "#{slash}#{id}" }.join(',')
+  end
+
+  def marker_diagnostic(text)
+    actual = text.scan(TOKEN)
+    fragments = text.scan(BRACKET_FRAGMENT).reject { |f| f.match?(/\A#{TOKEN.source}\z/) }.uniq.first(4)
+    "expected: #{format_tokens(@tokens)} | actual: #{format_tokens(actual)} | near_brackets: #{fragments.inspect}"
+  end
+
+  def validate_marker_topology!(text)
+    tokens = text.scan(TOKEN)
+    return if tokens == @tokens
+
+    stack = []
+    opened = Set.new
+    closed = Set.new
+
+    tokens.each do |slash, raw_id|
+      id = raw_id.to_i
+      raise ArgumentError, "translation changed inline markers (#{marker_diagnostic(text)})" unless id >= 0 && id < @nodes.length
+
+      if slash.empty?
+        raise ArgumentError, "translation changed inline markers (#{marker_diagnostic(text)})" unless opened.add?(id)
+        raise ArgumentError, "translation changed inline markers (#{marker_diagnostic(text)})" unless stack.last == @parent_of[id]
+
+        stack.push(id)
+      else
+        raise ArgumentError, "translation changed inline markers (#{marker_diagnostic(text)})" unless stack.last == id && closed.add?(id)
+
+        stack.pop
+      end
+    end
+
+    return if stack.empty? && opened.length == @nodes.length && closed.length == @nodes.length
+
+    raise ArgumentError, "translation changed inline markers (#{marker_diagnostic(text)})"
+  end
+
   def apply(text)
     validate_translations!([text], 1, sources: [@source])
-    raise ArgumentError, 'translation changed inline markers' unless text.scan(TOKEN) == @tokens
+    normalized = normalize_markers(text)
+    validate_marker_topology!(normalized)
 
-    validate_spacing!(text)
+    validate_spacing!(normalized)
     root = Kramdown::Element.new(:root)
     stack = [root]
     offset = 0
-    text.to_enum(:scan, TOKEN).each do
+    normalized.to_enum(:scan, TOKEN).each do
       match = Regexp.last_match
-      append_text(stack.last, text[offset...match.begin(0)])
+      append_text(stack.last, normalized[offset...match.begin(0)])
       node = @nodes.fetch(match[2].to_i)
       if match[1].empty?
         copy = Kramdown::Element.new(node.type, node.value, node.attr.dup, node.options.dup)
@@ -346,7 +405,7 @@ class TranslationUnit
       end
       offset = match.end(0)
     end
-    append_text(root, text[offset..])
+    append_text(root, normalized[offset..])
     @element.children = root.children
   end
 
@@ -355,11 +414,16 @@ class TranslationUnit
     parent.children << Kramdown::Element.new(:text, text) unless text.empty?
   end
 
-  def boundary_pairs(text)
-    text.enum_for(:scan, TOKEN).map do
+  def boundary_map(text)
+    map = {}
+    text.enum_for(:scan, TOKEN).each do
       match = Regexp.last_match
-      [text[0...match.begin(0)].gsub(TOKEN, '')[-1], text[match.end(0)..].gsub(TOKEN, '')[0]]
+      key = [match[2].to_i, !match[1].empty?]
+      left = text[0...match.begin(0)].gsub(TOKEN, '')[-1]
+      right = text[match.end(0)..].gsub(TOKEN, '')[0]
+      map[key] = [left, right]
     end
+    map
   end
 
   def joined_words?(pair)
@@ -367,7 +431,12 @@ class TranslationUnit
   end
 
   def validate_spacing!(text)
-    boundary_pairs(@source).zip(boundary_pairs(text)).each do |original, translated|
+    original_map = boundary_map(@source)
+    translated_map = boundary_map(text)
+    original_map.each do |key, original|
+      translated = translated_map[key]
+      next unless translated
+
       # Preserve intentional intra-word formatting already present in English.
       if joined_words?(translated) && !joined_words?(original)
         raise ArgumentError, 'translation joined words across an inline boundary'
@@ -399,7 +468,31 @@ def build_translation(raw_content, translator: method(:translate_atomic))
   validate_translations!(responses, inputs.length, sources: inputs)
   translated = Array.new(queries.length, '')
   indices.zip(responses).each { |index, text| translated[index] = text }
-  units.zip(translated.drop(2)).each { |unit, text| unit.apply(text) }
+
+  failures = []
+  units.each_with_index do |unit, unit_idx|
+    unit.apply(translated[unit_idx + 2])
+  rescue ArgumentError => e
+    failures << [unit_idx, unit, e]
+  end
+
+  if !failures.empty? && failures.length <= TranslationUnit::MAX_PER_UNIT_RETRIES && inputs.length > 1
+    retry_inputs = failures.map { |_, unit, _| unit.source }
+    retry_responses = translator.call(retry_inputs, 'en')
+    validate_translations!(retry_responses, retry_inputs.length, sources: retry_inputs)
+    remaining = []
+    failures.zip(retry_responses).each do |(unit_idx, unit, _), retried_text|
+      unit.apply(retried_text)
+    rescue ArgumentError => e
+      remaining << [unit_idx, e]
+    end
+    failures = remaining
+  end
+
+  unless failures.empty?
+    unit_idx, err = failures.first
+    raise ArgumentError, "unit ##{unit_idx} (query ##{unit_idx + 2}): #{err.message}"
+  end
 
   {
     format: TRANSLATION_FORMAT,
