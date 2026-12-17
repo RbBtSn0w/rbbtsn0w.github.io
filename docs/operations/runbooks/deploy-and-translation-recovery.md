@@ -63,22 +63,20 @@ RUN_ID=$(/opt/homebrew/bin/gh run list --workflow=pages-deploy.yml --limit 1 --j
 
 ---
 
-### 场景 C：Google Indexing API 返回 403 或手动补报
+### 场景 C：Google Search Console Sitemap 核查（原 Indexing API 已下线）
 
-**诊断命令：**
+> 注：自 2026-12-17（`CR-001`）起，因 Google Indexing API 仅面向 `JobPosting`/`BroadcastEvent` 且已在 GSC 确认 `https://rbbtsn0w.me/sitemap.xml` 读取正常，`pages-deploy.yml` 已移除自动调用 `scripts/google_index_ping.py` 的步骤。以下仅保留公开端 Sitemap 核查与脚本历史参考。
+
+**公开端 Sitemap 校验：**
 ```bash
-RUN_ID=$(/opt/homebrew/bin/gh run list --workflow=pages-deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')
-/opt/homebrew/bin/gh run view "$RUN_ID" --log | grep -E "Discovered|Submitting|OK \(200\)|NOTICE|WARNING|Completed:"
+curl -I -s "https://rbbtsn0w.me/sitemap.xml" | head -n 5
+curl -I -s "https://rbbtsn0w.me/robots.txt" | head -n 5
 ```
 
-**Expected result:** 若工作正常应看到 `OK (200)`；若看到 `NOTICE (403): Web Search Indexing API has not been used in project 79927614744 before or it is disabled`，说明 GCP 项目未启用 API。  
-**手动演练与补报命令：**
+**Expected result:** 均返回 `HTTP/2 200`，`robots.txt` 指向 `Sitemap: https://rbbtsn0w.me/sitemap.xml`。  
+**历史脚本（仅参考，默认不再触发）：**
 ```bash
-# 1. 先以只读 dry-run 确认从线上 sitemap 提取的帖子 URL 列表
 python3 scripts/google_index_ping.py --dry-run --limit 10
-
-# 2. 在 GCP 控制台启用 indexing.googleapis.com（或确认本地凭证 ~/.config/gcp/ga-sa.json）后补报最近 5 篇
-python3 scripts/google_index_ping.py --limit 5
 ```
 
 ---

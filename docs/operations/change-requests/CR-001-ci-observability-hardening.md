@@ -51,4 +51,4 @@ CI 需要明确报告翻译失败和巡检结果。单篇译文生成失败沿�
 - **索引与巡检**：
   - **`pages-deploy.yml` 线上验收（Run `50020581144`, `success`）**：`Article Translation` 准确捕捉 stderr 并触发 `::warning title=Translation Failures::19 post(s) failed translation`（`Found: 12 modified, 7 untranslated history`，`Total translated this run: 0`）；`Notify Google Indexing API` 按预期为 14 条 `403` 输出 `::warning::`；Pages 部署完成，3 篇 12 月新文与 `/sitemap.xml` 均返回 `HTTP 200`。
   - **`maintenance.yml` 线上验收（Run `50020613282`, `success`, 1m8s）**：`html-proofer 5.2.3` 参数修复生效，真实完成 348 文件、1,270 条内链（0 报错）及 715 条外链扫描，并按设计通过 `::warning title=External Links Check::` 暴露出历史外链 403/404。
-  - **待执行**：Search Console 确认读取 `sitemap.xml` 后，按实施计划第 2 步移除 `pages-deploy.yml` 中的 Indexing API 通知步骤。
+  - **已完成切换**：维护者已在 GSC 确认 `https://rbbtsn0w.me/sitemap.xml` 状态为 `Success`（347 页），现已从 `.github/workflows/pages-deploy.yml` 移除 `Checkout repository for indexing notification` 与 `Notify Google Indexing API` 步骤；`scripts/google_index_ping.py` 暂保留作历史参考。
