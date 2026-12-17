@@ -1,194 +1,51 @@
 # Change Request: CR-001 — CI 可观测性与静默失效加固
 
-**Requester:** Antigravity (Operations OKR) | **Date:** 2026-12-17 | **Priority:** **High**  
-**Status:** **Approved & Implemented Locally (Pending Commit / Push)**  
-**Modified Files:**
-- `.github/workflows/pages-deploy.yml`
-- `.github/workflows/maintenance.yml`
-- `scripts/google_index_ping.py`
+**Requester:** Antigravity (Operations OKR) | **Date:** 2026-12-17 | **Priority:** High
 
----
+**Status:** 翻译计数已在本地修复并验证，真实 GAS 单篇复现待完成。
 
 ## Description
 
-Phase 1 实测审计发现仓库两条核心自动化流水线均存在**“表面全绿、实质失效”**的静默故障：
-1. **Google Indexing API 静默 403**：Run `46364832019` 与 `47595751099` 中，`scripts/google_index_ping.py` 对 `403` 响应仅打印 `NOTICE` 并返回退出码 `0`，且未输出 GitHub Actions `::warning::` 或 `$GITHUB_STEP_SUMMARY`，导致每次上线均未成功通知 Google 却无人知晓。
-2. **GAS 翻译批量失败无汇总告警**：Run `47595751099` 与 `47731534789` 中，连续 `8` 篇文章因 `translation changed inline markers` 跳过生成译文，但构建摘要毫无体现。
-3. **月度外链巡检 `maintenance.yml` 崩溃且吞错**：Run `44707943371` 中，`html-proofer 5.2.3` 因使用了废弃参数 `--external_only`（以及 `--typhoeus-config` / `--hydra-config`）直接抛出 `OptionParser::InvalidOption` 退出，却被 `|| echo "⚠️ ..."` 掩盖，导致 `Build and Deploy` / `Scheduled Maintenance` 连续数月显示绿灯但从未完成一次外链检测。
+本地提交 `aaa5a18` 已加入翻译汇总、Google Indexing API 告警和外链巡检参数调整。复核发现翻译汇总仍漏读标准错误，索引方案也已调整为 Search Console 和 Sitemap。Cloudflare 已托管权威 DNS，橙云暂缓，详见 [供应商评审](../vendor-review-edge-and-indexing.md)。
 
-本变更在不阻断正常文章上线的前提下，修复 `maintenance.yml` 的 `html-proofer 5.2.3` 参数兼容性，并为 Indexing API 与翻译阶段补齐 GitHub Actions 告警与 Job Summary 可观测性。
-
----
-
-## Business Justification
-
-- **消除虚假安全感（O3 KR1）**：确保任何外部依赖失效在 GitHub Actions Summary 与 PR/Push 面板一眼可见，不再积压数周才在 GA4 流量低迷中被动发现。
-- **恢复月度外链审计（R-04）**：让每月 20 日的 `maintenance.yml` 真正执行外链检测，提前拦截外链腐烂，保护文章 SEO 质量。
-- **保持低摩擦发布（O2）**：非关键外部依赖（如 Indexing API 403、偶发外部链接超时）仍以可见告警降级，不无故卡死主站发布。
-
----
-
-## Impact Analysis
-
-| Area | Impact | Details |
-| --- | :---: | --- |
-| **Users / Readers** | None | 不影响博客前端页面渲染或已生成静态内容 |
-| **Systems (`pages-deploy.yml`)** | Low | 仅在 `Notify Google Indexing API` 与 `Article Translation` 增加标准输出、Actions warning 与 `$GITHUB_STEP_SUMMARY` 写入 |
-| **Systems (`maintenance.yml`)** | Medium | 修正 `jekyll build --future` 与 `htmlproofer` v5.2.3 合法参数，任务将真实执行全站外链 HTTP 探测（预计耗时从 1 秒恢复至 1–3 分钟） |
-| **Processes** | Low | 维护者部署后可在 Actions 页面直接看到“翻译成功/失败篇数”与“Indexing 接受/告警数” |
-| **Cost** | Negligible | `maintenance.yml` 每月仅跑 1 次，增加 ~2 分钟免费 Ubuntu Runner 时间 |
-
----
-
-## Risk Assessment
-
-| Risk | Likelihood | Impact | Mitigation |
-| --- | :---: | :---: | --- |
-| 恢复 `htmlproofer` 后首次暴露大量历史坏链导致维护任务频繁报红 | High | Low | 仅将坏链信息写入 `$GITHUB_STEP_SUMMARY` 并发出 `::warning::`（或仅在真正是 `OptionParser` 参数错误时 fail），避免误报阻断日常工作 |
-| `google_index_ping.py` 非 200 返回如果直接 `exit 1` 会导致 `deploy` job 标红 | Medium | Medium | 在默认模式保持退出码 `0`（仅发 `::warning::` 与 Summary）；新增可选 `--strict` 参数留待未来按需开启 |
-| `translate-posts.rb` 输出格式变化导致 grep 计数不准 | Low | Low | 用 `|| true` 保护 Summary 统计管道，绝不因日志统计脚本自身异常导致构建失败 |
-
----
-
-## Implementation Plan (Exact Proposed Diffs)
-
-### 1. `scripts/google_index_ping.py` — 增加可选 `--strict` 与 Actions Warning / Summary 输出
-
-```diff
---- a/scripts/google_index_ping.py
-+++ b/scripts/google_index_ping.py
-@@ -150,6 +150,7 @@ def main():
-     parser.add_argument("--all", action="store_true", help="Submit all URLs including tags/pages (default: posts only)")
-     parser.add_argument("--limit", type=int, default=None, help="Limit number of URLs to submit")
-     parser.add_argument("--dry-run", action="store_true", help="Print URLs without submitting")
-+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any submission fails or returns non-200")
-     parser.add_argument("--credentials", default=DEFAULT_CREDENTIALS_PATH, help="Path to Service Account JSON")
-     args = parser.parse_args()
- 
-@@ -198,13 +199,28 @@ def main():
-             else:
-                 error_msg = resp_data.get("error", {}).get("message", str(resp_data))
-                 print(f"[{idx}/{len(target_urls)}] NOTICE ({status_code}): {u} -> {error_msg}")
-+                if os.environ.get("GITHUB_ACTIONS") == "true":
-+                    print(f"::warning title=Google Indexing API ({status_code})::{u} -> {error_msg}")
-                 notice_count += 1
-         except Exception as e:
-             print(f"[{idx}/{len(target_urls)}] WARNING: {u} -> {e}")
-+            if os.environ.get("GITHUB_ACTIONS") == "true":
-+                print(f"::warning title=Google Indexing API Error::{u} -> {e}")
-             notice_count += 1
- 
-     print(f"\nCompleted: {success_count} accepted, {notice_count} notices.")
-+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-+    if summary_path:
-+        with open(summary_path, "a", encoding="utf-8") as summary:
-+            summary.write("### Google Indexing API Summary\n")
-+            summary.write(f"- Target URLs: `{len(target_urls)}`\n")
-+            summary.write(f"- Accepted (`200`): `{success_count}`\n")
-+            summary.write(f"- Notices / Errors: `{notice_count}`\n\n")
-+
-+    if args.strict and notice_count > 0:
-+        sys.exit(1)
-```
-
-### 2. `.github/workflows/pages-deploy.yml` — 翻译结果写入 `$GITHUB_STEP_SUMMARY` 与 Warning
-
-```diff
---- a/.github/workflows/pages-deploy.yml
-+++ b/.github/workflows/pages-deploy.yml
-@@ -74,7 +74,17 @@ jobs:
-       - name: Article Translation
-         run: |
-           echo "🌐 Starting build-time translation (GAS Proxy)..."
--          bundle exec ruby tools/translate-posts.rb
-+          translate_log="$(mktemp)"
-+          bundle exec ruby tools/translate-posts.rb | tee "$translate_log"
-+          fail_count="$(grep -c '✗ \[Fail\]' "$translate_log" || true)"
-+          ok_count="$(grep -c '✓' "$translate_log" || true)"
-+          {
-+            echo "### Build-Time Translation Summary"
-+            echo "- Succeeded: \`${ok_count}\`"
-+            echo "- Failed: \`${fail_count}\`"
-+          } >> "$GITHUB_STEP_SUMMARY"
-+          if [ "$fail_count" -gt 0 ]; then
-+            echo "::warning title=Translation Failures::${fail_count} post(s) failed GAS inline-marker validation; inspect Article Translation log."
-+          fi
-         env:
-           GOOGLE_APPS_SCRIPT_URL: ${{ secrets.GOOGLE_APPS_SCRIPT_URL }}
-           GOOGLE_APPS_SCRIPT_TOKEN: ${{ secrets.GOOGLE_APPS_SCRIPT_TOKEN }}
-```
-
-### 3. `.github/workflows/maintenance.yml` — 修复 `html-proofer 5.2.3` 参数与可观测性
-
-*(参数已通过本机 `bundle exec htmlproofer --help` 实测核对：`5.2.3` 使用 `--typhoeus` / `--hydra` / `--no-check-internal-hash`，已移除 `--external_only`)*
-
-```diff
---- a/.github/workflows/maintenance.yml
-+++ b/.github/workflows/maintenance.yml
-@@ -27,16 +27,31 @@ jobs:
-       - name: Install dependencies
-         run: bundle install --jobs 4 --retry 3
- 
-       - name: Build site
--        run: bundle exec jekyll build
-+        run: bundle exec jekyll build --future
-         env:
-           JEKYLL_ENV: "production"
- 
-       - name: Check external links
-         run: |
--          echo "🔗 Checking external links (sample)..."
--          bundle exec htmlproofer _site \
--            --external_only \
-+          echo "🔗 Checking site & external links (html-proofer 5.x)..."
-+          proofer_log="$(mktemp)"
-+          set +e
-+          bundle exec htmlproofer _site \
-+            --checks Links \
-+            --only-4xx \
-+            --no-check-external-hash \
-+            --ignore-files "/wechat-drafts/" \
-             --ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/" \
--            --typhoeus-config='{"timeout":10}' \
--            --hydra-config='{"max_concurrency":3}' \
--            || echo "⚠️ Some external links may be broken - check logs"
-+            --typhoeus '{"timeout":10}' \
-+            --hydra '{"max_concurrency":3}' \
-+            2>&1 | tee "$proofer_log"
-+          status=${PIPESTATUS[0]}
-+          set -e
-+          if grep -q "OptionParser::InvalidOption" "$proofer_log"; then
-+            echo "::error ::htmlproofer CLI option error detected."
-+            exit 1
-+          fi
-+          if [ "$status" -ne 0 ]; then
-+            echo "::warning title=External Links Check::htmlproofer reported broken links (exit $status); review step log."
-+            echo "### Maintenance Link Check: ⚠️ Broken links found (exit \`$status\`)" >> "$GITHUB_STEP_SUMMARY"
-+          else
-+            echo "### Maintenance Link Check: ✅ Passed" >> "$GITHUB_STEP_SUMMARY"
-+          fi
-```
-
----
-
-## Verification Plan (审批合入后执行)
-
-1. 本地或 PR 上验证 `scripts/google_index_ping.py --dry-run --limit 3` 正常退出；
-2. 本地验证 `JEKYLL_ENV=production bundle exec jekyll build --future` 后试跑 `maintenance.yml` 同款 `bundle exec htmlproofer` 参数（确认无 `OptionParser::InvalidOption`）；
-3. 合并到 `master` 后，手动 `workflow_dispatch` 触发一次 `maintenance.yml` 观察 Job Summary 输出，并在下次发布文章时核查 `pages-deploy.yml` Summary 卡片。
-
----
-
-## Rollback Plan
-
-- **Trigger**：若 `pages-deploy.yml` 或 `maintenance.yml` 因日志统计或 `htmlproofer` 新参数导致意外非预期失败。
-- **Steps**：对合并 `CR-001` 的单一 commit 执行 `git revert <commit_sha>` 并提交/推送回 `master`（严禁 force push）。
-- **Verification**：重新触发一次 `Build and Deploy` 或 `Scheduled Maintenance`，确认恢复原状。
-
----
-
-## Approvals Required
-
-| Approver | Role | Status |
+| 事项 | 已有证据 | 本次调整 |
 | --- | --- | --- |
-| `rbbtsn0w` | Repository Maintainer | **Pending**（高风险配置文件需人工批准后方可落地） |
+| 翻译 | 12 月 6 日和 7 日，同一批 8 篇文章报 `translation changed inline markers`。本地 CI 汇总只采集标准输出，脚本通过 `warn` 将单篇失败写到标准错误 | 先修失败计数和告警，再复现一篇已知失败的文章 |
+| Google 索引 | 两次部署记录 Indexing API `403`，普通技术博客采用 Sitemap 路径 | 确认 Search Console 成功读取 Sitemap，再从 Pages 部署移除 API 通知 |
+| 月度外链巡检 | Run `44707943371` 使用了 html-proofer 5.2.3 已移除的参数。旧命令的回退分支掩盖了非零退出 | 验收 `aaa5a18` 中已有的参数修正及运行汇总 |
+
+CI 需要明确报告翻译失败和巡检结果。单篇译文生成失败沿用现有降级行为，文章发布仍使用可用的静态产物。搜索发现和收录通过 Sitemap 与 Search Console 观测。
+
+## Implementation Plan
+
+### 1. 修复翻译计数，再复现一篇失败文章
+
+1. 修复 `.github/workflows/pages-deploy.yml` 的 `Article Translation`。通过 `2>&1` 将 Ruby 的标准输出和标准错误一起送进 `tee`，保留管道对脚本异常退出的检测。每条 `✗ [Fail]` 计为一次失败，失败数大于零时触发 Actions warning。该标记也用于其他单篇异常，告警统一写作“翻译失败”，具体原因见逐篇日志。成功数读取脚本的 `Total translated this run:`，未配置 GAS 时报告跳过。
+2. 在不调用 GAS 的测试中分别模拟一次标准错误失败、零失败、缺配置跳过和脚本异常退出，验证 Job Summary、warning 和退出行为。若现有 `tools/test-translation-context.rb` 因已审校夹具与文章摘要不匹配而提前停止，先按当前源文复核夹具，再运行完整回归。在计数和告警验收后开始单篇复现。
+3. 选用 `_posts/2026-12-06-swiftui-cofounders-hybrid-stack-ai-apps.md`，以 [Run 47595751099](https://github.com/RbBtSn0w/rbbtsn0w.github.io/actions/runs/47595751099) 对应的源版本为基线。用现有 GAS 入口对该篇单独运行，诊断输出保留在本地临时目录。记录首个触发行内标记校验失败的翻译单元，以及请求标记、原始响应标记和 Ruby 校验结果。若当前接口无法复现，记录源版本、实际结果和缺失的证据。
+4. 验收记录应说明失败能否复现、标记在哪一步发生变化，以及失败汇总是否正确。保持标记校验、失败保留旧译文和原文照常构建。根据证据再决定修复范围或是否评估供应商。
+
+### 2. 切换到 Search Console 和 Sitemap
+
+1. 维护者在 Search Console 中确认相应站点属性和 `https://rbbtsn0w.me/sitemap.xml`，按需提交并确认读取成功。公开端验收 Sitemap 返回 HTTP 200、可解析且含代表性新文的 canonical URL，同时确认 `robots.txt` 中的 Sitemap 指向。
+2. 确认 Sitemap 读取成功后，从 `.github/workflows/pages-deploy.yml` 移除 `Checkout repository for indexing notification` 和 `Notify Google Indexing API`。检查其他用途后再清理脚本、凭据和旧操作手册引用。
+3. 用后续一次正常发布验证 GitHub Pages 部署与公共 Sitemap 更新，并在 Search Console 用页面索引报告和 URL 检查记录代表性新文的状态。以 Sitemap 可读取、新文可供发现验收这次切换。
+
+### 3. 验收月度外链巡检
+
+本地提交 `aaa5a18` 已将 `.github/workflows/maintenance.yml` 改为构建 `--future` 并使用 html-proofer 5.2.3 的 `--typhoeus` 和 `--hydra` 参数。先验证本地生产构建和同款巡检命令能执行。部署后，在一次经维护者授权的手动运行或下一次计划运行中确认实际扫描、Job Summary 与告警。参数错误应使任务失败，坏链应在日志和汇总中可见。
+
+## Risks and Rollback
+
+| 风险 | 判定与处置 |
+| --- | --- |
+| 翻译计数仍与逐篇日志不符 | 用模拟标准错误的最小用例复查日志采集和统计。若新改动影响文章构建，回退翻译汇总改动，再用同一个用例验证 |
+| Search Console 无法读取 Sitemap | 保留部署步骤原状，排查站点属性、HTTP 响应、XML 和 canonical URL。若切换后出现问题，修复 Sitemap 或部署，再复查 Search Console |
+| 巡检命令或汇总影响计划任务 | 用同一参数复现，按需回退对应巡检改动，再核查一次执行和汇总结果 |
+
+## Delivery Status
+
+- **翻译计数**：本地用修改后的 `Article Translation` 步骤验证了标准错误失败、零失败、缺配置跳过和脚本异常退出。`actionlint` 与 Jekyll 生产构建通过。
+- **单篇复现**：仍受阻（当前环境未设置 `GOOGLE_APPS_SCRIPT_URL` 与 `GOOGLE_APPS_SCRIPT_TOKEN`）。以 Run `47595751099` 的提交 `18a70ead` 提取文章，Ruby 生成 72 个请求单元，其中 43 个含行内标记；原样回传的模拟响应通过校验，主动改写标记的模拟响应触发历史同一错误，但真实 GAS 响应位置尚待在具备代理凭据时复现确认。
+- **翻译回归**：已将 `tools/fixtures/translation-context/avfoundation-smooth-audio-ducking-mixing.json`（`source_sha256` `079aafcb...`，53 个翻译单元）与对应的 Git LFS 双语缓存 `assets/translations/avfoundation-smooth-audio-ducking-mixing.json` 对齐当前源文章并完成重构；`bundle exec ruby tools/test-translation-context.rb`（含 86 篇文章原样回传检查）、`node tools/test-translation-mermaid.js` 及 `.github/workflows/pages-deploy.yml` YAML 解析均以退出码 `0` 通过。
+- **索引与巡检**：Search Console 读取确认、部署步骤移除及远端巡检验收待执行。
