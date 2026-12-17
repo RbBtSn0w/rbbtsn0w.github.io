@@ -12,7 +12,7 @@ image:
   alt: "极简 2D 矢量风格的清单与云数据库，展现基于 GitHub Issues 的轻量级 SDD 工作流"
 ---
 
-# Spec-Driven Development 深度指南 — Part 4: 使用 GitHub Issues 构建简单的 SDD 工作流
+## Spec-Driven Development 深度指南 — Part 4: 使用 GitHub Issues 构建简单的 SDD 工作流
 
 **如何利用 GitHub Issues 实现轻量级 SDD 工作流？** 你可以直接利用项目中原生的 GitHub Issues 作为大型语言模型的持久化外置记忆池（Memory Pool）。通过结合 GitHub CLI (`gh`)，团队能够在不引入沉重框架的前提下，有效对抗 LLM 跨会话的上下文遗忘（Context Decay），实现零门槛的规范驱动开发闭环体验。
 
