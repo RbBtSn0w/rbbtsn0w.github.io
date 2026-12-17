@@ -137,3 +137,4 @@ curl -I -s "https://rbbtsn0w.me/posts/<slug>/" | head -n 5
 | Date | Run By | Notes |
 | --- | --- | --- |
 | 2026-12-17 | Antigravity | 首版固化；结合 `ops-preflight.py` 与 `JEKYLL_ENV=production` 构建规范建立 15 分钟 SOP |
+| 2026-12-17 | Antigravity | 线上实战验收：推送 3 篇 12 月新文、6 篇内链更新及 5 篇重复 H1 修复（`pages-deploy` Run `50020581144`、`maintenance` Run `50020613282`）；3 篇新文与 `/sitemap.xml` 均返回 HTTP 200；对应 3 篇微信适配稿已完成 `--dry-run` 预检（真实草稿箱写入待确认） |

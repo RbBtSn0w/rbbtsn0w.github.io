@@ -48,4 +48,7 @@ CI 需要明确报告翻译失败和巡检结果。单篇译文生成失败沿�
 - **翻译计数**：本地用修改后的 `Article Translation` 步骤验证了标准错误失败、零失败、缺配置跳过和脚本异常退出。`actionlint` 与 Jekyll 生产构建通过。
 - **单篇复现**：仍受阻（当前环境未设置 `GOOGLE_APPS_SCRIPT_URL` 与 `GOOGLE_APPS_SCRIPT_TOKEN`）。以 Run `47595751099` 的提交 `18a70ead` 提取文章，Ruby 生成 72 个请求单元，其中 43 个含行内标记；原样回传的模拟响应通过校验，主动改写标记的模拟响应触发历史同一错误，但真实 GAS 响应位置尚待在具备代理凭据时复现确认。
 - **翻译回归**：已将 `tools/fixtures/translation-context/avfoundation-smooth-audio-ducking-mixing.json`（`source_sha256` `079aafcb...`，53 个翻译单元）与对应的 Git LFS 双语缓存 `assets/translations/avfoundation-smooth-audio-ducking-mixing.json` 对齐当前源文章并完成重构；`bundle exec ruby tools/test-translation-context.rb`（含 86 篇文章原样回传检查）、`node tools/test-translation-mermaid.js` 及 `.github/workflows/pages-deploy.yml` YAML 解析均以退出码 `0` 通过。
-- **索引与巡检**：Search Console 读取确认、部署步骤移除及远端巡检验收待执行。
+- **索引与巡检**：
+  - **`pages-deploy.yml` 线上验收（Run `50020581144`, `success`）**：`Article Translation` 准确捕捉 stderr 并触发 `::warning title=Translation Failures::19 post(s) failed translation`（`Found: 12 modified, 7 untranslated history`，`Total translated this run: 0`）；`Notify Google Indexing API` 按预期为 14 条 `403` 输出 `::warning::`；Pages 部署完成，3 篇 12 月新文与 `/sitemap.xml` 均返回 `HTTP 200`。
+  - **`maintenance.yml` 线上验收（Run `50020613282`, `success`, 1m8s）**：`html-proofer 5.2.3` 参数修复生效，真实完成 348 文件、1,270 条内链（0 报错）及 715 条外链扫描，并按设计通过 `::warning title=External Links Check::` 暴露出历史外链 403/404。
+  - **待执行**：Search Console 确认读取 `sitemap.xml` 后，按实施计划第 2 步移除 `pages-deploy.yml` 中的 Indexing API 通知步骤。
