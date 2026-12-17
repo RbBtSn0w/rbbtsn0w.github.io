@@ -1,106 +1,65 @@
 # SEO Pre-Publish Checklist
 
-Use this checklist before publishing any public-facing blog post or documentation page. Each item directly impacts search engine ranking or click-through rate.
+Use the publication checks relevant to the requested work. Ordinary polishing
+needs direct editing and a semantic reread, not this full publication workflow.
+Deterministic structure checks cannot establish facts or prose quality; a
+checkbox records only the stated check.
 
----
+## Structural and Rendered Checks
 
-## 1. Jekyll Publishability
+- [ ] Canonical post path is `_posts/YYYY-MM-DD-<slug>.md`; date and slug reflect
+  the intended publication. Do not rename published posts without authorization.
+- [ ] Required frontmatter is valid; metadata matches the article.
+- [ ] Mermaid fences have `mermaid: true`; code fences have accurate languages;
+  Liquid-conflicting examples are protected where needed.
+- [ ] Body headings begin at H2 without skipped levels; rendered page has one H1.
+- [ ] `bundle exec jekyll build --future` succeeds for the final source.
+- [ ] `_site/posts/<slug>/index.html` has the intended canonical URL.
+- [ ] Search index and sitemap include the intended URL.
+- [ ] Relevant assets resolve; images have descriptive alt text.
+- [ ] Pre-publish structural validation passes against the final build.
 
-- [ ] **File path**: Blog post lives at `_posts/YYYY-MM-DD-<slug>.md`
-- [ ] **Filename date**: Prefix matches the intended publish date
-- [ ] **Slug**: Expected URL is `/posts/<slug>/`
-- [ ] **Generated output**: Local or CI build produces `_site/posts/<slug>/index.html`
-- [ ] **Rendered validation**: `python3 .agent/skills/seo-content-optimizer/scripts/prepublish_check.py <post>` passes after `jekyll build`
+```bash
+python3 .agents/skills/seo-content-optimizer/scripts/prepublish_check.py _posts/YYYY-MM-DD-example.md
+```
 
----
+Default mode reports `STRUCTURE: PASS` on success and
+`CONTENT REVIEW: OUTSIDE_SCRIPT`. This is a tool boundary, not a content verdict
+or evidence that no human or AI reviewed the draft.
 
-## 2. Frontmatter Completeness
+## Semantic and Source Review
 
-| Field | Requirement | Status |
-|-------|-------------|--------|
-| `title` | Concise, unique, accurate, and compelling for CTR | [ ] |
-| `date` | Valid ISO 8601 format | [ ] |
-| `description` | One or two concise sentences, accurate, contains the topic naturally | [ ] |
-| `categories` | 1-2 categories from site taxonomy | [ ] |
-| `tags` | 3-6 relevant tags, includes primary topic and related terms | [ ] |
-| `image` | Cover image path with descriptive alt text (recommended) | [ ] |
-| `mermaid` | `true` when the post body contains Mermaid diagrams | [ ] |
+Use the [Semantic Editing Prompt](../../se-technical-writer/references/content-review.md#semantic-editing-prompt).
+For publication, match source verification to the risk of consequential claims.
 
-> See [Frontmatter Specification](frontmatter-spec.md) for detailed field-by-field guidance.
+- [ ] Key claims remain within their actual evidence and applicable scope.
+- [ ] Documentation, observation, inference, and illustration are distinguished;
+  no invented experience, measurement, or execution result remains.
+- [ ] Unsupported claims were removed or narrowed; essential missing material is
+  listed separately and blocks readiness until resolved.
+- [ ] Important reader problems were addressed and the final draft reread for
+  content, organization, and expression, without filling a findings quota.
+- [ ] Title, opening, description, headings, paragraphs, and visuals help the
+  reader follow the reasoning without padding or unsupported promises.
+- [ ] Links supply relevant sources or navigation; no link or keyword quota is used.
 
----
+## Optional Recorded Evidence
 
-## 3. Content Structure
+Only when a reproducible handoff or user request needs JSON evidence, use the
+[record contract](../../se-technical-writer/references/publication-evidence.md):
 
-- [ ] **Single H1**: Only one H1 tag in the entire page (the post title)
-- [ ] **Heading hierarchy**: H1 → H2 → H3 (no skipped levels)
-- [ ] **No body H1**: Jekyll posts do not include Markdown `#` headings in the body
-- [ ] **Mermaid rendering**: Posts with ` ```mermaid` fences set `mermaid: true` in frontmatter
-- [ ] **Topic in H2**: At least 1-2 H2 headings naturally clarify the target topic
-- [ ] **Opening relevance**: The opening paragraph quickly confirms the topic and reader value
-- [ ] **Snippet-friendly**: A concise direct answer is present when it helps the reader
-- [ ] **Short paragraphs**: No paragraph exceeds 4 sentences (critical for mobile UX)
-- [ ] **Scannable format**: Key information in lists, tables, or bold text — not buried in prose
+```bash
+python3 .agents/skills/seo-content-optimizer/scripts/prepublish_check.py _posts/YYYY-MM-DD-example.md --review /tmp/example-review.json --require-review
+```
 
----
+The supplied record must describe review of the current draft, match its hash,
+and declare passing reviews without unresolved material items. Review the current
+version before renewing it; changing only the hash is insufficient. Validation
+checks schema, binding, and declared statuses, not independent factual truth.
+Absence of a record does not mean content was unreviewed.
 
-## 4. Query Vocabulary
+## Delivery Status
 
-- [ ] **Primary query/topic** identified and used naturally where it improves clarity
-- [ ] **Related queries** (2-3) reflected in headings, examples, or body text when relevant
-- [ ] **No keyword stuffing**: Keywords read naturally in context
-- [ ] **Domain vocabulary**: Official docs and audience language are reflected without parroting source material
-
----
-
-## 5. Links
-
-### Internal Links
-- [ ] ≥ 2 links to related posts on the same site
-- [ ] Anchor text is descriptive (NOT "click here", "read more", "this article")
-- [ ] Links point to relevant, high-value pages
-
-### External Links
-- [ ] Reference links point to authoritative, up-to-date sources
-- [ ] External links use `target="_blank"` and `rel="noopener"`
-
-### Series Links
-- [ ] Navigation block present at top AND bottom (if part of a series)
-- [ ] All parts of the series are linked
-
-### Link Health
-- [ ] No broken links (verify all URLs resolve)
-- [ ] No orphan pages (every post is linked from at least one other post)
-- [ ] Rendered HTML links are checked, not only Markdown source links
-
----
-
-## 6. Multimedia & Accessibility
-
-- [ ] **Alt text**: Every image has a descriptive `alt` attribute (include keyword where natural)
-- [ ] **File naming**: Image files use descriptive, kebab-case names (e.g., `mcp-architecture-diagram.png`)
-- [ ] **File location**: Images stored in `/assets/img/post/<slug>/`
-- [ ] **Captions**: Complex diagrams have explanatory captions
-- [ ] **File size**: Images are optimized for web (< 200KB for standard images)
-- [ ] **No missing visuals**: If cover images or illustrations are unavailable, use AI generation tools (e.g., Gemini `generate_image`) to create them — no post should ship with empty placeholders
-
----
-
-## 7. Technical SEO
-
-- [ ] **Slug**: URL path is short, descriptive, and contains primary keyword
-- [ ] **Canonical URL**: Correct if cross-posting to other platforms
-- [ ] **Search index**: `_site/assets/js/data/search.json` includes the post URL
-- [ ] **Sitemap**: `_site/sitemap.xml` includes the canonical URL
-- [ ] **Open Graph**: Rendered HTML has title, description, URL, and image metadata
-- [ ] **Mobile-friendly**: Short paragraphs, responsive images, no horizontal scroll
-- [ ] **Page speed**: No unnecessary large assets embedded inline
-
----
-
-## 8. Engagement Signals
-
-- [ ] **Compelling title**: Would you click this in search results?
-- [ ] **Meta description**: Does it promise a clear benefit?
-- [ ] **TL;DR / Key takeaway**: Present for content longer than 1000 words
-- [ ] **Call-to-action**: Post ends with a next step (related reading, action item, or comment prompt)
+State actual source/editorial review, build/structure results, unperformed checks,
+and deployed observations separately. Local checks do not establish production
+publication or authorization. Check Search Console or analytics only when requested.

@@ -125,5 +125,6 @@ specify extension add superpowers-bridge --from https://github.com/RbBtSn0w/spec
 
 - [如何在 Xcode 中配置 Agentic Coding 基础工作流](/posts/agentic-coding-xcode-gemini-01-overview/)
 - [探索 Antigravity Agents：构建团队的自动化帮手](/posts/mastering-antigravity-agents/)
+- [Parallel 不等于 Multi-Agent：Spec Kit 与 Superpowers 的并行模型](/posts/speckit-super/)
 - [Superpowers (obra/superpowers) 官方资源库](https://github.com/obra/superpowers){:target="_blank" rel="noopener"}
 - [Spec Kit 核心框架以及规范指南](https://github.com/github/spec-kit){:target="_blank" rel="noopener"}

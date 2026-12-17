@@ -43,10 +43,14 @@ package-lock.json
 # ==============================================================================
 # WeChat Publishing & Local Drafts
 # ==============================================================================
+.env*
 .wechat.yml
 .wechat-cache.json
+# Temporary until wechat-publisher PR-A (XDG paths) releases to npm
 wechat-publisher/*
 wechat-drafts/
+_drafts/weekly-retrospectives/
+.cache/
 .temp/
 tmp/
 

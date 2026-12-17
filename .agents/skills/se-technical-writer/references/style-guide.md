@@ -1,173 +1,134 @@
 # Technical Writing Style Guide
 
-## Writing Principles
+## Evidence and Voice
 
-### Clarity First
-- Use simple words for complex ideas.
-- Define technical terms on first use.
-- One main idea per paragraph.
-- Short sentences when explaining difficult concepts.
+Write from what the material supports. An author record can support personal
+experience; official documentation supports documented behavior; observed results
+support the environment actually tested. None is interchangeable. Preserve real
+experience without imposing an anecdote count or inventing an engineering story.
+Use the [Semantic Editing Prompt](content-review.md#semantic-editing-prompt)
+for the editorial read; publication evidence is optional and task-dependent.
 
-### Structure and Flow
-- Start with the "why" before the "how".
-- Use progressive disclosure (simple → complex).
-- Include signposting ("First...", "Next...", "Finally...").
-- Provide clear transitions between sections.
+Prefer concrete symptoms, decisions, and consequences to claims of importance.
+Evaluate wording by its meaning in the passage, not by a blacklist of phrases.
+A metaphor may clarify an unfamiliar mechanism; remove it when it exaggerates
+what happened or replaces an explanation. Do not manufacture a more human voice
+by adding emotion, first-person pronouns, failure stories, or uncertainty.
 
-### Engagement Techniques
-- Open with a hook that establishes relevance.
-- Use concrete examples over abstract explanations.
-- Include "lessons learned" and failure stories.
-- End sections with key takeaways.
+For Chinese engineering blog posts, target the editorial standard of top
+Chinese technical publications such as **InfoQ China** engineering columns:
+peer-to-peer, technically grounded, logically cohesive, and written directly in
+native Chinese rather than translated from English documentation or padded with
+defensive legal disclaimers. Do not anchor voice on local historical posts as
+fixed templates; judge each article against native editorial clarity for its
+subject and audience.
 
-### Technical Accuracy
-- Verify all code examples compile/run.
-- Ensure version numbers and dependencies are current.
-- Cross-reference official documentation.
-- Include performance implications where relevant.
-- Maintain a claim ledger for volatile facts: claim, source, verification command or URL, and verification date.
-- Do not imply a fact is current when it was inferred from memory or an older draft.
+## Edit for Meaning Before Rhythm
 
----
+Read the draft as a reader. Diagnose important passages before substantive
+editing: quote the original, identify the reader problem, and explain the change.
+Aim for 3–5 important findings when warranted; fewer is valid. Resolve missing or
+unsupported substance before reorganizing it, then improve expression.
 
-## Style Guidelines
+Keep accurate, natural sentences. Prefer familiar words, concrete verbs, and
+clear relationships. Explain difficult ideas in manageable steps. Avoid forcing
+every paragraph into the same length or sentence pattern. A paragraph should
+develop a coherent idea; split it where the reader's task or subject changes.
+State caveats and boundaries once where they materially change a decision,
+rather than turning prose into a defensive specification sheet packed with
+repeated modal qualifiers ("应 / 需要 / 不能 / 必须").
 
-### Voice and Tone
-- **Active voice**: "The function processes data" not "Data is processed by the function".
-- **Direct address**: Use "you" when instructing.
-- **Inclusive language**: Use "we" for discoveries or team-based actions.
-- **Confident but humble**: State facts clearly, avoid hyperbole.
+Do not force an opening hook, TL;DR, takeaway after every section, closing summary,
+call to action, or symmetrical section count. Use each only when it helps the
+reader. Headings and transitions should show the reasoning; visual separators
+are useful only at a real structural break.
 
-### Technical Elements
-- **Code blocks**: Always include language identifier (e.g., ```python).
-- **Command examples**: Show both command and expected output.
-- **File paths**: Use consistent relative or absolute paths.
-- **Versions**: Include version numbers for all tools/libraries.
-- **Jekyll posts**: Do not put a body-level `#` heading in posts; frontmatter/title rendering owns the page H1.
-- **Mermaid diagrams**: If a Jekyll post contains a `mermaid` code fence, set `mermaid: true` in frontmatter.
+## Terminology and Language
 
-### Formatting Conventions
-- **Headers**: Title Case for Levels 1-2, Sentence case for Levels 3+.
-- **Lists**: Bullets for unordered, numbers for sequences.
-- **Emphasis**: Bold for UI elements, italics for first use of terms.
-- **Code**: Backticks for inline, fenced blocks for multi-line.
+Use the same term for the same concept. Maintain a terminology note for long
+articles or series when it prevents ambiguity, rather than as a routine artifact.
+Explain unfamiliar abbreviations on first use. Keep familiar API, SDK, MCP, Git,
+and product names in their established form; avoid repeated translations of
+ordinary phrases.
 
----
+For Chinese posts, use Chinese punctuation in prose and spaces between Chinese
+characters and English words or numbers. Follow the existing article's language.
+Address the stated audience; do not simplify a specialist article to a different
+reader level by default.
 
-## Terminology Consistency
+### Native Chinese Technical Prose (InfoQ Editorial Standard)
 
-Consistent terminology is critical for reader comprehension and professional quality.
+Write Chinese technical articles from Chinese thought patterns instead of
+translating English specifications sentence by sentence:
 
-### Rules
-- **Define once, use everywhere**: When a term is introduced, include a brief definition. Use only that term throughout the entire article (and series).
-- **Avoid synonym drift**: Do not switch between synonyms for the same concept (e.g., do not alternate between "component", "module", and "widget" for the same thing).
-- **Terminology table**: For long-form content or article series, maintain a simple table at planning time:
+- **Use Chinese flow clauses (流水句), not stacked English pre-modifiers**:
+  Avoid stuffing multiple conditions before `时` or `的` (bad: “使用 iOS 27 SDK
+  或更高版本构建、仍将该键设为 `YES`，且未通过 X 指定忽略它时，系统会……” →
+  good: “用 iOS 27 及以上 SDK 构建时，即便 `Info.plist` 里还留着
+  `UIRequiresFullScreen = YES`，只要没显式配置提前忽略，系统在拖拽结束后依然会……” ).
+- **Prefer concrete Chinese verbs over abstract English nominalizations**:
+  Replace stiff translated noun phrases such as “处于前台且音频会话活跃的监听方”
+  or “不直接等同于等比例的主观响度” with direct Chinese phrasing (“只有 App 处在前台、
+  音频会话已激活时才会收到通知”；“播放器音量参数和人耳听到的响度并不是线性关系”).
+- **Build logical progression instead of encyclopedia bullet-dumping**:
+  Connect sentences through clear cause, contrast, and engineering rationale
+  (why the old assumption breaks → how the mechanism works → what tradeoffs
+  follow). Fold caveats naturally into the decision rather than appending a
+  mechanical disclaimer after every paragraph (“具体取决于场景”“不代表……不等于……” ).
+- **Keep a clear engineering viewpoint without fabricating experience**:
+  Refusing to invent anecdotes does not require hiding behind vague, passive
+  hedges. State concrete engineering recommendations and boundaries directly
+  when the documented mechanism or supplied material supports them.
+- **Keep prose and code cleanly separated**:
+  In Chinese blog posts, keep code identifiers, API names, and necessary code
+  comments in concise English, and move explanatory narrative out of code
+  comments into the surrounding Chinese prose so the reader flows naturally
+  between explanation and code.
 
-| Term | Definition | Do NOT use |
-|------|-----------|------------|
-| Plugin | A runtime-loadable module | Extension, Add-on (unless quoting) |
-| Agent | An AI-powered autonomous coding assistant | Bot, AI helper |
+## Technical Examples
 
-- **Abbreviations**: Spell out on first use, then abbreviate. Example: "Model Context Protocol (MCP)".
-- **Chinese-English mix**: When writing in Chinese with English technical terms, keep English terms in their original form (do not translate brand names or well-known acronyms). Example: "使用 MCP Apps 的 SDK" is correct; "使用模型上下文协议应用的软件开发套件" adds friction.
+- Include an accurate language identifier on every fence.
+- State versions and environment when they affect reproducibility or scope.
+- Show observed output only when actually captured. Distinguish expected behavior
+  from observed results; do not invent sample logs as evidence.
+- Mark illustrative code and explain relevant omissions. Keep syntax and APIs
+  valid; do not present it as production-tested code.
+- Explain performance implications only when relevant and supported. For numbers,
+  identify the measurement method, comparison baseline, and environment.
+- In Jekyll posts, use frontmatter for the title and body sections at H2 or below.
+  Enable `mermaid: true` for Mermaid fences and protect Liquid-conflicting code.
+- Use math rendering for equations, not ordinary percentages, ratios, or `4K`.
 
----
+## Visuals and Links
 
-## Visual Communication Guide
+Choose a visual for the explanation it saves: Mermaid for topology or sequence,
+a table for comparison, and screenshots for real UI states. Avoid adding a diagram
+that restates nearby prose without clarifying relationships.
 
-Choosing the right visual format is as important as the text itself.
+Give images descriptive alt text; explain complex diagrams with captions that
+identify what the reader should notice. Keep media in
+`/assets/img/post/<post-slug>/` and follow the repository's Git LFS rules. Use
+readable dimensions and formats suited to the content, particularly for UI text.
 
-### When to use each format
+Generate an illustration only when a visual helps and actual evidence is not
+being claimed. Prefer a restrained visual style appropriate to the article.
+Never synthesize screenshots, terminal evidence, benchmark results, or official
+brand assets. Label illustrative material where readers might mistake it for an
+observation. Use actual captures for before/after claims about product behavior.
 
-| Format | Best for | Example |
-|--------|----------|---------|
-| **Mermaid diagram** | Architecture, data flow, state machines, decision trees | System component relationships |
-| **Screenshot** | UI walkthroughs, configuration panels, error messages | IDE settings, terminal output |
-| **Code block** | Implementation details, CLI commands, config files | Function definitions, YAML config |
-| **Table** | Feature comparisons, option matrices, checklists | Tool comparison, API parameter reference |
-| **Inline image** | Result demonstration, before/after comparison | App UI before and after a change |
+Link to primary sources supporting specific claims and to related posts where
+readers need prerequisite or deeper material. Use descriptive anchor text without
+a link quota. Integrate source links naturally into sentences or group them in a
+reference block rather than appending bare bracketed links after a Chinese period
+(e.g., avoid `……。[文档名称](url)`), which reads like unedited citation markup and
+renders awkwardly as trailing footnote anchors on WeChat. For series, provide
+navigation where it helps readers reach relevant existing parts; do not insert
+empty future links.
 
-### Image guidelines
-- Every image MUST have a descriptive caption that explains what the reader should observe.
-- Use consistent image dimensions within the same article.
-- Prefer SVG or high-resolution PNG for diagrams; JPEG for photos/screenshots.
-- Store images in a predictable path: `/assets/img/post/<post-slug>/`.
+## Final Read
 
-### AI-generated images (Gemini / generate_image)
-
-When original images, illustrations, or cover art are **not available**, use AI image generation tools (e.g., Gemini's `generate_image`) only when a visual asset helps the reader or the distribution surface. Do not add decorative visuals just to fill space.
-
-**When to generate**:
-- Cover/hero images for blog posts that lack one
-- Conceptual illustrations for abstract topics (e.g., architecture overviews, workflow diagrams)
-- Before/after comparison visuals when screenshots aren't available
-
-**When NOT to generate**:
-- Screenshots of real UIs — use actual screenshots instead
-- Code output — use real terminal captures
-- Logos or brand assets — always use official versions
-- Diagrams that can be more accurately represented with Mermaid, tables, or actual architecture artifacts
-
-**Generation rules**:
-- Write a detailed, descriptive prompt that matches the article's technical context.
-- **Aesthetic Guidelines**: Avoid the generic "AI sci-fi" look (excessive detail, glowing particles, 3D futurism).
-  - **Preferred Style**: "Minimalist flat 2D vector illustration", "Clean lines", "Professional muted color palette", "Isometric technical art".
-  - **Keywords to use**: `minimalist`, `flat 2D`, `vector`, `clean`, `geometric`, `soft colors`, `white background`.
-  - **Styles to avoid**: `hyperrealistic`, `cinematic lighting`, `neon`, `futuristic`, `complex 3D render`, `glowing`.
-- Save generated images to `/assets/img/post/<post-slug>/` with descriptive kebab-case filenames.
-- Always add a descriptive alt text and caption to the generated image.
-- If the image is AI-generated for illustration purposes, transparency is encouraged (e.g., caption can note "Illustration").
-
----
-
-## Multilingual Writing (Chinese-English)
-
-For content targeting Chinese-speaking developers:
-
-- **Punctuation**: Use Chinese punctuation（，。！？）in Chinese sentences; English punctuation in English text and code.
-- **Spacing**: Add a space between Chinese characters and English words/numbers for readability. Example: "使用 Jekyll 的 `_config.yml` 配置文件".
-- **Technical terms**: Keep well-known English terms untranslated (API, SDK, MCP, Git, CI/CD). Only translate when there is a widely-accepted Chinese equivalent.
-- **Tone**: Maintain a conversational but professional tone — avoid overly formal written Chinese (书面语) in blog posts.
-
----
-
-## Common Pitfalls to Avoid
-
-- **Content Issues**: Implementation before problem explanation, assuming too much knowledge, missing the "so what?".
-- **Technical Issues**: Untested code, outdated versions, platform-specific assumptions without notice.
-- **Writing Issues**: Passive voice, jargon without definitions, walls of text.
-- **Consistency Issues**: Switching terms mid-article, inconsistent header casing, mixed punctuation styles.
-
----
-
-## Specialized Focus Areas
-
-### Developer Experience (DX) Documentation
-- Onboarding guides that reduce time-to-first-success.
-- API documentation that anticipates common questions.
-- Error messages that suggest solutions.
-- Migration guides that handle edge cases.
-
-### Technical Blog Series
-- Maintain consistent voice across posts.
-- Reference previous posts naturally.
-- Build complexity progressively.
-- Include series navigation block in every post.
-
-### Architecture Documentation
-- ADRs (Architecture Decision Records) - use template in references/templates.md.
-- System design documents with visual diagrams references.
-- Performance benchmarks with methodology.
-- Security considerations with threat models.
-
-### Troubleshooting Guides
-- Follow the **Symptom → Root Cause → Resolution** pattern.
-- Include exact error messages for searchability.
-- Provide copy-pasteable fix commands.
-- Link to upstream issues or PRs when applicable.
-
-### User Guides and Documentation
-- Task-oriented user guides.
-- Installation and setup documentation.
-- Feature-specific how-to guides.
-- Admin and configuration guides.
+Check whether the promise, reasoning, evidence, and conclusion agree. Remove
+redundancy and unsupported certainty; preserve necessary technical qualifications.
+Keep review notes and requests for missing material outside the article. State
+unresolved dependencies honestly and reread the final edited version. Ordinary
+polishing needs no JSON record, hash, build, or publication handoff. Structural checks cannot perform that read on the editor's behalf.

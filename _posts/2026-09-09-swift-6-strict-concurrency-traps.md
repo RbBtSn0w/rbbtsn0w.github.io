@@ -213,3 +213,4 @@ xcodebuild test \
 - [资深 Apple 平台工程师团队：Xcode 27 & AI Agent 协同实战规则包](/posts/xcode27-agent-rules-guide/)
 - [Swift Testing 深度实践：从 XCTest 迁移到现代化宏断言体系](/posts/swift-testing-macro-migration-guide/)
 - [告别昂贵 macOS Runner：中小型团队的成本敏感型 Apple CI 架构](/posts/cost-aware-apple-ci-design/)
+- [AVFoundation 音频闪避：音量渐变、语音停顿与 Swift 并发边界](/posts/avfoundation-smooth-audio-ducking-mixing/)

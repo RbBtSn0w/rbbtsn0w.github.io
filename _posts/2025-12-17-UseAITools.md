@@ -250,31 +250,33 @@ async def verify_login_status(page, platform):
 
 2. **测试用例生成**
    - 使用Trae工具生成登录功能测试用例
-   ```python
-   # apps/backend/tests/test_login.py
-   import pytest
-   from services.login_service import verify_login_status
-   
-   @pytest.mark.asyncio
-   @pytest.mark.login
-   async def test_verify_login_status():
-       # 测试登录验证功能
-       # ...
-   ```
+
+     ```python
+     # apps/backend/tests/test_login.py
+     import pytest
+     from services.login_service import verify_login_status
+     
+     @pytest.mark.asyncio
+     @pytest.mark.login
+     async def test_verify_login_status():
+         # 测试登录验证功能
+         # ...
+     ```
 
    - 生成数据库操作测试用例
-   ```python
-   # apps/backend/tests/test_db.py
-   import pytest
-   from services.db_manager import DBManager
-   
-   def test_db_connection():
-       # 测试数据库连接功能
-       db_manager = DBManager()
-       conn = db_manager.connect()
-       assert conn is not None
-       db_manager.close()
-   ```
+
+     ```python
+     # apps/backend/tests/test_db.py
+     import pytest
+     from services.db_manager import DBManager
+     
+     def test_db_connection():
+         # 测试数据库连接功能
+         db_manager = DBManager()
+         conn = db_manager.connect()
+         assert conn is not None
+         db_manager.close()
+     ```
 
 3. **测试运行与报告**
    - 使用Trae工具的终端功能运行测试：
@@ -292,16 +294,17 @@ async def verify_login_status(page, platform):
 
 2. **测试用例生成**
    - 使用Trae工具生成组件测试用例
-   ```javascript
-   // apps/frontend/tests/components/TaskList.test.js
-   import { mount } from '@vue/test-utils'
-   import TaskList from '@/components/TaskList.vue'
-   
-   test('TaskList component renders correctly', () => {
-       const wrapper = mount(TaskList)
-       expect(wrapper.find('.card-header span').text()).toBe('任务列表')
-   })
-   ```
+
+     ```javascript
+     // apps/frontend/tests/components/TaskList.test.js
+     import { mount } from '@vue/test-utils'
+     import TaskList from '@/components/TaskList.vue'
+     
+     test('TaskList component renders correctly', () => {
+         const wrapper = mount(TaskList)
+         expect(wrapper.find('.card-header span').text()).toBe('任务列表')
+     })
+     ```
 
 3. **测试运行与报告**
    - 使用Trae工具的终端功能运行测试：

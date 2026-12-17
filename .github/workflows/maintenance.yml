@@ -27,16 +27,34 @@ jobs:
         run: bundle install --jobs 4 --retry 3
 
       - name: Build site
-        run: bundle exec jekyll build
+        run: bundle exec jekyll build --future
         env:
           JEKYLL_ENV: "production"
 
       - name: Check external links
         run: |
-          echo "🔗 Checking external links (sample)..."
+          echo "🔗 Checking site & external links (html-proofer 5.x)..."
+          proofer_log="$(mktemp)"
+          trap 'rm -f "$proofer_log"' EXIT
+          set +e
           bundle exec htmlproofer _site \
-            --external_only \
+            --checks Links \
+            --only-4xx \
+            --no-check-external-hash \
+            --ignore-files "/wechat-drafts/" \
             --ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/" \
-            --typhoeus-config='{"timeout":10}' \
-            --hydra-config='{"max_concurrency":3}' \
-            || echo "⚠️ Some external links may be broken - check logs"
+            --typhoeus '{"timeout":10}' \
+            --hydra '{"max_concurrency":3}' \
+            2>&1 | tee "$proofer_log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if grep -q "OptionParser::InvalidOption" "$proofer_log"; then
+            echo "::error ::htmlproofer CLI option error detected."
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=External Links Check::htmlproofer reported broken links (exit $status); review step log."
+            echo "### Maintenance Link Check: ⚠️ Broken links found (exit \`$status\`)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Maintenance Link Check: ✅ Passed" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -72,9 +72,31 @@ jobs:
           bundle install --jobs 4 --retry 3
 
       - name: Article Translation
+        shell: bash
         run: |
+          if [[ -z "${GOOGLE_APPS_SCRIPT_URL:-}" ]]; then
+            echo "Google Apps Script URL is not configured; skipping translation generation."
+            {
+              echo "### Build-Time Translation Summary"
+              echo "- Skipped: Google Apps Script URL is not configured."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
           echo "🌐 Starting build-time translation (GAS Proxy)..."
-          bundle exec ruby tools/translate-posts.rb
+          translate_log="$(mktemp)"
+          trap 'rm -f "$translate_log"' EXIT
+          bundle exec ruby tools/translate-posts.rb 2>&1 | tee "$translate_log"
+          fail_count="$(awk '/^✗ \[Fail\] / { count++ } END { print count + 0 }' "$translate_log")"
+          ok_count="$(awk '/^Total translated this run: [0-9]+$/ { count = $NF } END { print count + 0 }' "$translate_log")"
+          {
+            echo "### Build-Time Translation Summary"
+            echo "- Succeeded: \`${ok_count}\`"
+            echo "- Failed: \`${fail_count}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$fail_count" -gt 0 ]; then
+            echo "::warning title=Translation Failures::${fail_count} post(s) failed translation; inspect Article Translation log."
+          fi
         env:
           GOOGLE_APPS_SCRIPT_URL: ${{ secrets.GOOGLE_APPS_SCRIPT_URL }}
           GOOGLE_APPS_SCRIPT_TOKEN: ${{ secrets.GOOGLE_APPS_SCRIPT_TOKEN }}

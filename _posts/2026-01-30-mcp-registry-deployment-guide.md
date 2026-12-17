@@ -728,6 +728,7 @@ jobs:
    ```
 
 3. **验证 GitHub App Token**
+
    ```bash
    # 在 workflow 中添加
    - name: Debug

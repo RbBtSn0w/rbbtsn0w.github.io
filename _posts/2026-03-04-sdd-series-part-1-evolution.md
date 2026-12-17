@@ -11,7 +11,7 @@ image:
   alt: "极简 2D 矢量风格的建筑蓝图与代码交汇图，展示软件工程从静态设计到智能流的演进"
 ---
 
-# Spec-Driven Development 深度指南 — Part 1: 软件设计的演进与 SDD 的本质
+## Spec-Driven Development 深度指南 — Part 1: 软件设计的演进与 SDD 的本质
 
 **什么是 Spec-Driven Development (SDD)？** Spec-Driven Development 是一种全新的现代化软件工程方法论，核心在于将工程规范（Specification）作为代码生成的绝对真相来源（Single Source of Truth）。在 AI 与 Agent 普及的开发环境中，它通过系统化的文档约束来彻底解决 LLM 上下文腐烂（Context Decay）和自然语言歧义性，让意图表达具备长期持久化效力。
 

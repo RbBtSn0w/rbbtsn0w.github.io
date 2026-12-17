@@ -11,7 +11,7 @@ image:
   alt: "极简 2D 矢量风格的大脑与网络节点，象征 SDD 作为意图层基础设施与记忆管理"
 ---
 
-# Spec-Driven Development 深度指南 — Part 3: 意图基础设施与 SDD 的未来
+## Spec-Driven Development 深度指南 — Part 3: 意图基础设施与 SDD 的未来
 
 **大语言模型（LLM）的记忆进化会淘汰 SDD 吗？** 随着智能体（Agent）工作记忆（Working Memory）管理的成熟，跨会话知识遗忘的问题将被技术消除。但在此演进中，Spec-Driven Development 不仅不会消亡，反而会因为系统对业务决策安全和意图准确度要求的提高，最终演化为软件开发的“核心意图层基础设施”。
 

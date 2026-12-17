@@ -43,7 +43,7 @@ captured analytics data from Settings > Privacy & Data.
 
 ## Contact
 
-For privacy questions, contact [support@rbbtsn0w.com](mailto:support@rbbtsn0w.com).
+For privacy questions, contact [support@rbbtsn0w.me](mailto:support@rbbtsn0w.me).
 
 ---
 
@@ -73,4 +73,4 @@ Safari 连接和 MCP 访问均需主动启用。断开 Safari 会停止本地 Co
 
 ## 联系方式
 
-如有隐私问题，请联系 [support@rbbtsn0w.com](mailto:support@rbbtsn0w.com)。
+如有隐私问题，请联系 [support@rbbtsn0w.me](mailto:support@rbbtsn0w.me)。

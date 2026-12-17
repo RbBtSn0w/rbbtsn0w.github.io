@@ -170,3 +170,5 @@ echo "✅ Apple Runner Environment Sanitized."
 - [资深 Apple 平台工程师团队：Xcode 27 & AI Agent 协同实战规则包](/posts/xcode27-agent-rules-guide/)
 - [Swift Testing 深度实践：从 XCTest 迁移到现代化宏断言体系](/posts/swift-testing-macro-migration-guide/)
 - [让多个 Agent 在同一条 Stack 上安全协同：Stacked PR 深度实战](/posts/stacked-prs-agent-collaboration/)
+- [macOS CI 总是慢得莫名其妙？别全怪 xcodebuild，这几处外围脚本细节最烧时间](/posts/macos-python-tooling-clonefile-httpserver-ci/)
+- [别急着让 AI Agent 自动跑 XCUITest：0 用例假绿灯、isHittable 空点与桌面隔离实战](/posts/deterministic-apple-ui-testing-isolation-architecture/)

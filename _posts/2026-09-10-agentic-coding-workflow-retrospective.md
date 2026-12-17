@@ -102,3 +102,4 @@ Agent 不会淘汰工程师，但“只会搬砖写基础 CRUD 的打字员”�
 - [资深 Apple 平台工程师团队：Xcode 27 & AI Agent 协同实战规则包](/posts/xcode27-agent-rules-guide/)
 - [让多个 Agent 在同一条 Stack 上安全协同：Stacked PR 深度实战](/posts/stacked-prs-agent-collaboration/)
 - [告别昂贵 macOS Runner：中小型团队的成本敏感型 Apple CI 架构](/posts/cost-aware-apple-ci-design/)
+- [从“截图生成”到“证据闭环”：App Store 创意资产全链路审计与确定性重现架构](/posts/app-store-creative-provenance-audit-architecture/)

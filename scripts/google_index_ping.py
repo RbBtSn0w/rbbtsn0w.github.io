@@ -150,6 +150,7 @@ def main():
     parser.add_argument("--all", action="store_true", help="Submit all URLs including tags/pages (default: posts only)")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of URLs to submit")
     parser.add_argument("--dry-run", action="store_true", help="Print URLs without submitting")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any submission fails or returns non-200")
     parser.add_argument("--credentials", default=DEFAULT_CREDENTIALS_PATH, help="Path to Service Account JSON")
     args = parser.parse_args()
 
@@ -198,12 +199,26 @@ def main():
             else:
                 error_msg = resp_data.get("error", {}).get("message", str(resp_data))
                 print(f"[{idx}/{len(target_urls)}] NOTICE ({status_code}): {u} -> {error_msg}")
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    print(f"::warning title=Google Indexing API ({status_code})::{u} -> {error_msg}")
                 notice_count += 1
         except Exception as e:
             print(f"[{idx}/{len(target_urls)}] WARNING: {u} -> {e}")
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(f"::warning title=Google Indexing API Error::{u} -> {e}")
             notice_count += 1
 
     print(f"\nCompleted: {success_count} accepted, {notice_count} notices.")
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write("### Google Indexing API Summary\n")
+            summary.write(f"- Target URLs: `{len(target_urls)}`\n")
+            summary.write(f"- Accepted (`200`): `{success_count}`\n")
+            summary.write(f"- Notices / Errors: `{notice_count}`\n\n")
+
+    if args.strict and notice_count > 0:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
