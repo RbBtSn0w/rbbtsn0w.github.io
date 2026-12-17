@@ -74,7 +74,19 @@ jobs:
       - name: Article Translation
         run: |
           echo "🌐 Starting build-time translation (GAS Proxy)..."
-          bundle exec ruby tools/translate-posts.rb
+          translate_log="$(mktemp)"
+          trap 'rm -f "$translate_log"' EXIT
+          bundle exec ruby tools/translate-posts.rb | tee "$translate_log"
+          fail_count="$(grep -c '✗ \[Fail\]' "$translate_log" || true)"
+          ok_count="$(grep -c '✓' "$translate_log" || true)"
+          {
+            echo "### Build-Time Translation Summary"
+            echo "- Succeeded: \`${ok_count}\`"
+            echo "- Failed: \`${fail_count}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$fail_count" -gt 0 ]; then
+            echo "::warning title=Translation Failures::${fail_count} post(s) failed GAS inline-marker validation; inspect Article Translation log."
+          fi
         env:
           GOOGLE_APPS_SCRIPT_URL: ${{ secrets.GOOGLE_APPS_SCRIPT_URL }}
           GOOGLE_APPS_SCRIPT_TOKEN: ${{ secrets.GOOGLE_APPS_SCRIPT_TOKEN }}
