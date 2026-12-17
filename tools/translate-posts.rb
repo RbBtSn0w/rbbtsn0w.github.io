@@ -490,7 +490,8 @@ def build_translation(raw_content, translator: method(:translate_atomic))
   end
 
   unless failures.empty?
-    unit_idx, err = failures.first
+    unit_idx = failures.first.first
+    err = failures.first.last
     raise ArgumentError, "unit ##{unit_idx} (query ##{unit_idx + 2}): #{err.message}"
   end
 

@@ -84,6 +84,17 @@ else
   raise 'Expected structured diagnostic failure'
 end
 
+begin
+  build_translation(
+    "---\ntitle: 标题\ndescription: 描述\n---\n段1 `A`。\n\n段2 `B`。\n\n段3 `C`。\n\n段4 `D`。\n",
+    translator: ->(queries, _t) { queries.map { 'Lost' } }
+  )
+rescue ArgumentError => e
+  assert(e.message.include?('unit #0 (query #2): translation changed inline markers'), "Unexpected >3 failure diagnostic: #{e.message}")
+else
+  raise 'Expected >3 unit failure to raise diagnostic'
+end
+
 Dir[File.join(__dir__, 'fixtures/translation-context/*.json')].each do |path|
   fixture = JSON.parse(File.read(path))
   slug = File.basename(path, '.json')
