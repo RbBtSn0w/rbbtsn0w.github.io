@@ -21,7 +21,7 @@ All agents MUST adhere to the principles, boundaries, and workflows defined here
 Agents operate under distinct domain roles. Downstream agents must never corrupt upstream artifacts:
 - **`SE Technical Writer`**: Owns technical depth, system architecture, accuracy, code examples, diagrams, and reader flow. Hands off finished technical drafts to the SEO Optimizer.
 - **`SEO Content Optimizer`**: Owns Jekyll/Chirpy metadata, single H1 hierarchy, query vocabulary, internal linking, snippet readiness, and pre-publish audit. Must never dilute technical rigor, alter code blocks, or introduce keyword stuffing.
-- **`WeChat Media Producer`**: Owns downstream adaptation for WeChat Official Account publishing, including 2.35:1 frosted-glass covers, WeChat draft directory structures (`wechat-drafts/`), link adaptation (footnotes/cards), and sync via `wechat-publisher`. Must never alter canonical blog post semantics.
+- **`WeChat Media Producer`**: Owns downstream adaptation for WeChat Official Account publishing, including 2.35:1 editorial covers, WeChat draft directory structures (`wechat-drafts/`), link adaptation (footnotes/cards), and sync via `wechat-publisher`. Must never alter canonical blog post semantics.
 - **`Site Infrastructure Maintainer`**: Owns Jekyll theme configuration (`_config.yml`), Ruby dependencies (`Gemfile`), GitHub Actions (`.github/workflows/`), deployment indexing automation (`scripts/google_index_ping.py`), and platform stability.
 
 ### Law 3: Canonical Blog as Single Source of Truth
@@ -76,8 +76,8 @@ Explicit human confirmation is mandatory before:
 
 ### C. WeChat Media Producer (`wechat-publisher`)
 - **Cover Image Standard**:
-  - Aspect Ratio: 2.35:1 (e.g., 1200 × 510 px or 940 × 400 px).
-  - Visual Style: Minimalist frosted-glass background, subtle Apple HIG design language, bold typography, no generic cartoon/robot AI illustrations.
+  - Aspect Ratio: 2.35:1 (e.g., 1200 × 510 px or 940 × 400 px). Generate at 16:9 with key subjects centered in the vertical middle ~55% band and generous uncluttered margins at top and bottom, then center-crop to 1200 × 510 px PNG (never pad sides).
+  - Visual Style: Photorealistic editorial tabletop still life (real physical desk materials such as oak/walnut wood, wool felt, brushed aluminum, cotton paper, natural window daylight, authentic contact shadows) fused naturally with real, recognizable digital-world symbols or native UI elements when relevant (e.g., accurate Swift emblem tile, minimal macOS window chrome with traffic lights). Strictly no dark voids, neon/cyan/purple glow, floating holograms, glassmorphism cards, or fabricated text/garbled UI.
   - Storage Location: `assets/img/post/<slug>/cover.png`.
 - **Link Normalization**: Because WeChat blocks external HTTP hyperlinks, external URLs must be gracefully formatted as footnote references or text citations. Internal WeChat links (`mp.weixin.qq.com`) should be styled clearly.
 - **Mermaid Diagram Sync**: Diagram rasterization is delegated to `@rbbtsn0w/wechat-markdown` / Kroki PNG rendering to guarantee embedded CJK font clarity before uploading to WeChat CDN.

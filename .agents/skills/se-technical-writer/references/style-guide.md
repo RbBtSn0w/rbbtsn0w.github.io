@@ -112,9 +112,14 @@ readable dimensions and formats suited to the content, particularly for UI text.
 
 Generate an illustration only when a visual helps and actual evidence is not
 being claimed. Prefer a restrained visual style appropriate to the article.
-Never synthesize screenshots, terminal evidence, benchmark results, or official
-brand assets. Label illustrative material where readers might mistake it for an
-observation. Use actual captures for before/after claims about product behavior.
+For article covers (`cover.png`), prefer photorealistic editorial tabletop still
+life (natural window light, real desk materials, authentic contact shadows)
+optionally fused with real, recognizable digital-world artifacts (such as an
+accurate Swift emblem or minimal unlabelled macOS window chrome) rather than
+abstract AI neon, dark voids, or glassmorphism cards. Never synthesize
+in-article screenshots, terminal evidence, or benchmark results. Label
+illustrative material where readers might mistake it for an observation. Use
+actual captures for before/after claims about product behavior.
 
 Link to primary sources supporting specific claims and to related posts where
 readers need prerequisite or deeper material. Use descriptive anchor text without
